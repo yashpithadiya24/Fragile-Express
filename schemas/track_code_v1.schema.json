@@ -1,0 +1,108 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Fragile Express Track Code v1 (FE1)",
+  "type": "object",
+  "required": [
+    "n",
+    "t",
+    "l",
+    "tr"
+  ],
+  "properties": {
+    "n": {
+      "type": "string",
+      "maxLength": 24,
+      "description": "Track short name"
+    },
+    "t": {
+      "type": "string",
+      "enum": [
+        "canyon",
+        "rooftop",
+        "harbor",
+        "construction",
+        "glacier",
+        "volcano"
+      ]
+    },
+    "l": {
+      "type": "number",
+      "minimum": 1600,
+      "maximum": 5000,
+      "description": "Track length in units"
+    },
+    "p": {
+      "type": "number",
+      "minimum": 5,
+      "maximum": 90,
+      "description": "Par time in seconds"
+    },
+    "b": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "required": [
+          "x",
+          "w",
+          "h"
+        ],
+        "properties": {
+          "x": {
+            "type": "number"
+          },
+          "w": {
+            "type": "number"
+          },
+          "h": {
+            "type": "number"
+          }
+        }
+      }
+    },
+    "tr": {
+      "type": "array",
+      "maxItems": 40,
+      "items": {
+        "type": "object",
+        "required": [
+          "type",
+          "x"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "bridge",
+              "spring",
+              "wind",
+              "seesaw",
+              "conveyor",
+              "ice"
+            ]
+          },
+          "x": {
+            "type": "number"
+          },
+          "w": {
+            "type": "number"
+          },
+          "planks": {
+            "type": "integer",
+            "minimum": 3,
+            "maximum": 16
+          },
+          "power": {
+            "type": "number"
+          },
+          "force": {
+            "type": "number"
+          },
+          "hidden": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  }
+}

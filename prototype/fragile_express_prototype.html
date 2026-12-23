@@ -1,0 +1,1425 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Fragile Express — Playable Prototype</title>
+<style>
+  :root {
+    --sky-top: #38bdf8;
+    --sky-bot: #fef3c7;
+    --panel: rgba(24, 33, 52, 0.88);
+    --panel-border: rgba(255, 255, 255, 0.16);
+    --accent: #facc15;
+    --green: #22c55e;
+    --red: #ef4444;
+    --cyan: #22d3ee;
+    --text: #f8fafc;
+  }
+  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+    background: #0f172a; font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    color: var(--text); touch-action: none;
+  }
+  #game-wrap { position: relative; width: 100%; height: 100%; overflow: hidden; }
+  canvas { display: block; width: 100%; height: 100%; }
+
+  /* Top HUD */
+  .hud-top {
+    position: absolute; top: 10px; left: 10px; right: 10px;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    pointer-events: none; z-index: 10; flex-wrap: wrap;
+  }
+  .hud-group { display: flex; align-items: center; gap: 6px; pointer-events: auto; }
+  .pill {
+    background: var(--panel); border: 1px solid var(--panel-border);
+    border-radius: 999px; padding: 6px 12px; font-weight: 800; font-size: 13px;
+    display: flex; align-items: center; gap: 6px; backdrop-filter: blur(6px);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.25);
+  }
+  .timer-pill { font-variant-numeric: tabular-nums; font-size: 15px; color: #fff; letter-spacing: 0.4px; }
+  .hearts { display: flex; gap: 3px; font-size: 15px; }
+  .heart-lost { opacity: 0.25; filter: grayscale(1); }
+  .btn-icon {
+    background: var(--panel); border: 1px solid var(--panel-border); color: #fff;
+    border-radius: 10px; padding: 6px 10px; font-weight: 700; font-size: 12px;
+    cursor: pointer; transition: transform 0.1s, background 0.15s;
+    box-shadow: 0 3px 10px rgba(0,0,0,0.22);
+  }
+  .btn-icon:hover { background: rgba(38, 52, 82, 0.95); }
+  .btn-icon:active { transform: scale(0.94); }
+
+  /* Progress bar */
+  .progress-wrap {
+    position: absolute; top: 54px; left: 50%; transform: translateX(-50%);
+    width: min(360px, 68vw); pointer-events: none; z-index: 9;
+    display: flex; flex-direction: column; align-items: center; gap: 4px;
+  }
+  .level-label {
+    font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.8px;
+    text-shadow: 0 1px 4px rgba(0,0,0,0.65); color: #fff;
+  }
+  .progress-track {
+    width: 100%; height: 8px; background: rgba(15, 23, 42, 0.55);
+    border: 1px solid rgba(255,255,255,0.28); border-radius: 99px; position: relative; overflow: visible;
+  }
+  .progress-fill {
+    height: 100%; width: 0%; background: linear-gradient(90deg, #facc15, #f97316);
+    border-radius: 99px;
+  }
+  .progress-ghost {
+    position: absolute; top: -3px; width: 12px; height: 12px; border-radius: 50%;
+    background: var(--cyan); border: 2px solid #fff; transform: translateX(-50%);
+    box-shadow: 0 0 8px var(--cyan);
+  }
+  .progress-flag {
+    position: absolute; right: -4px; top: -6px; font-size: 13px;
+  }
+
+  /* Bottom Pedals */
+  .pedals {
+    position: absolute; bottom: 16px; left: 16px; right: 16px;
+    display: flex; justify-content: space-between; align-items: flex-end;
+    pointer-events: none; z-index: 10;
+  }
+  .pedal-btn {
+    pointer-events: auto; width: 92px; height: 92px; border-radius: 20px;
+    border: 3px solid rgba(255,255,255,0.35);
+    background: linear-gradient(180deg, rgba(30,41,59,0.88), rgba(15,23,42,0.95));
+    color: #fff; font-weight: 900; font-size: 13px; letter-spacing: 0.8px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+    cursor: pointer; box-shadow: 0 8px 20px rgba(0,0,0,0.35);
+    transition: transform 0.08s, border-color 0.1s, background 0.1s;
+  }
+  .pedal-btn .key-hint {
+    font-size: 10px; font-weight: 700; opacity: 0.7; background: rgba(255,255,255,0.12);
+    padding: 2px 6px; border-radius: 5px;
+  }
+  .pedal-btn.active {
+    transform: scale(0.92) translateY(3px);
+    border-color: var(--accent);
+    background: linear-gradient(180deg, #f59e0b, #d97706);
+  }
+  .pedal-brake.active {
+    border-color: #f87171;
+    background: linear-gradient(180deg, #ef4444, #b91c1c);
+  }
+  .center-hint {
+    pointer-events: none; background: rgba(15, 23, 42, 0.72);
+    border: 1px solid rgba(255,255,255,0.15); border-radius: 99px;
+    padding: 6px 14px; font-size: 12px; font-weight: 700; color: #e2e8f0;
+    transition: opacity 0.4s; text-align: center;
+  }
+
+  /* Overlays / Modals */
+  .overlay {
+    position: absolute; inset: 0; background: rgba(15, 23, 42, 0.68);
+    backdrop-filter: blur(5px); display: flex; align-items: center; justify-content: center;
+    z-index: 20; padding: 16px;
+  }
+  .overlay.hidden { display: none; }
+  .card {
+    background: #1e293b; border: 2px solid rgba(255,255,255,0.15);
+    border-radius: 22px; padding: 20px; width: min(460px, 94vw); max-height: 90vh;
+    overflow-y: auto; box-shadow: 0 20px 50px rgba(0,0,0,0.5); text-align: center;
+  }
+  .card h2 { margin: 0 0 6px; font-size: 24px; font-weight: 900; letter-spacing: -0.3px; }
+  .card p.sub { margin: 0 0 14px; font-size: 13px; color: #cbd5e1; line-height: 1.45; }
+  .badge-row { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+  .stat-box {
+    background: rgba(15,23,42,0.65); border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 12px; padding: 8px 12px; min-width: 96px;
+  }
+  .stat-box .lbl { font-size: 10px; text-transform: uppercase; color: #94a3b8; font-weight: 700; }
+  .stat-box .val { font-size: 16px; font-weight: 900; color: #fff; margin-top: 2px; }
+  .btn-row { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 12px; }
+  .btn-primary {
+    background: linear-gradient(180deg, #22c55e, #16a34a); color: #fff; border: none;
+    border-radius: 12px; padding: 11px 20px; font-weight: 900; font-size: 14px;
+    cursor: pointer; box-shadow: 0 4px 0 #15803d; transition: transform 0.08s;
+  }
+  .btn-primary:active { transform: translateY(2px); }
+  .btn-secondary {
+    background: #334155; color: #fff; border: 1px solid rgba(255,255,255,0.16);
+    border-radius: 12px; padding: 10px 15px; font-weight: 800; font-size: 13px; cursor: pointer;
+  }
+  .btn-accent {
+    background: linear-gradient(180deg, #38bdf8, #0284c7); color: #fff; border: none;
+    border-radius: 12px; padding: 10px 15px; font-weight: 800; font-size: 13px; cursor: pointer;
+  }
+  .vehicle-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0; }
+  .veh-card {
+    background: rgba(15,23,42,0.65); border: 2px solid rgba(255,255,255,0.12);
+    border-radius: 14px; padding: 10px 6px; cursor: pointer; transition: border-color 0.15s, transform 0.1s;
+  }
+  .veh-card.selected { border-color: var(--accent); background: rgba(250, 204, 21, 0.14); }
+  .veh-card:hover { transform: translateY(-2px); }
+  .veh-emoji { font-size: 26px; margin-bottom: 4px; }
+  .veh-name { font-size: 12px; font-weight: 900; }
+  .veh-meta { font-size: 10px; color: #94a3b8; margin-top: 2px; }
+  .level-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0; }
+  .lvl-btn {
+    background: rgba(15,23,42,0.7); border: 1px solid rgba(255,255,255,0.14); color: #fff;
+    border-radius: 12px; padding: 9px 6px; cursor: pointer; font-weight: 800; font-size: 12px;
+  }
+  .lvl-btn.active { border-color: var(--cyan); background: rgba(34,211,238,0.16); }
+  .lvl-btn small { display: block; font-size: 10px; color: #94a3b8; font-weight: 600; margin-top: 2px; }
+  textarea.code-box {
+    width: 100%; min-height: 68px; background: #0f172a; color: #38bdf8;
+    border: 1px solid rgba(255,255,255,0.2); border-radius: 10px; padding: 8px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; resize: vertical;
+  }
+  .toast {
+    position: absolute; top: 94px; left: 50%; transform: translateX(-50%);
+    background: rgba(15,23,42,0.92); border: 1px solid var(--accent); color: var(--accent);
+    padding: 7px 14px; border-radius: 99px; font-size: 12px; font-weight: 800;
+    z-index: 30; pointer-events: none; opacity: 0; transition: opacity 0.25s;
+  }
+  .toast.show { opacity: 1; }
+  @media (max-width: 560px) {
+    .pedal-btn { width: 78px; height: 78px; font-size: 11px; }
+    .center-hint { display: none; }
+    .pill { padding: 5px 9px; font-size: 12px; }
+  }
+</style>
+</head>
+<body>
+<div id="game-wrap">
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Top HUD -->
+  <div class="hud-top">
+    <div class="hud-group">
+      <div class="pill timer-pill" id="hud-timer">00:00.00</div>
+      <div class="pill">
+        <div class="hearts" id="hud-hearts">❤️❤️❤️</div>
+      </div>
+    </div>
+    <div class="hud-group">
+      <button class="btn-icon" id="btn-restart" title="Instant Restart (R)">↻ R</button>
+      <button class="btn-icon" id="btn-garage" title="Garage & Levels">🚗 Garage</button>
+      <button class="btn-icon" id="btn-code" title="Track Code">🎫 Code</button>
+      <button class="btn-icon" id="btn-mute" title="Toggle Sound">🔊</button>
+    </div>
+  </div>
+
+  <!-- Progress Bar -->
+  <div class="progress-wrap">
+    <div class="level-label" id="hud-level">LVL 1 · CANYON PLANK CROSSING</div>
+    <div class="progress-track">
+      <div class="progress-fill" id="prog-fill"></div>
+      <div class="progress-ghost" id="prog-ghost" style="left: 0%"></div>
+      <div class="progress-flag">🏁</div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast" id="toast"></div>
+
+  <!-- Bottom Pedals -->
+  <div class="pedals">
+    <button class="pedal-btn pedal-brake" id="pedal-brake">
+      <span>BRAKE</span>
+      <span class="key-hint">A / ◀</span>
+    </button>
+    <div class="center-hint" id="center-hint">Hold GAS to roll · Balance cargo · Watch for troll traps!</div>
+    <button class="pedal-btn pedal-gas" id="pedal-gas">
+      <span>GAS</span>
+      <span class="key-hint">D / ▶</span>
+    </button>
+  </div>
+
+  <!-- End-of-Run Overlay -->
+  <div class="overlay hidden" id="end-overlay">
+    <div class="card">
+      <h2 id="end-title">DELIVERY COMPLETE!</h2>
+      <p class="sub" id="end-sub">Porcelain intact and right on schedule.</p>
+      <div class="badge-row">
+        <div class="stat-box"><div class="lbl">Time</div><div class="val" id="end-time">00:12.40</div></div>
+        <div class="stat-box"><div class="lbl">Cargo Left</div><div class="val" id="end-cargo">3 / 3</div></div>
+        <div class="stat-box"><div class="lbl">Best</div><div class="val" id="end-best">00:12.40</div></div>
+      </div>
+      <div class="btn-row">
+        <button class="btn-primary" id="btn-next-lvl">Next Delivery ▶</button>
+        <button class="btn-secondary" id="btn-retry-lvl">↻ Retry (R)</button>
+        <button class="btn-accent" id="btn-share-run">📋 Share Result</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Garage & Level Select Modal -->
+  <div class="overlay hidden" id="garage-overlay">
+    <div class="card">
+      <h2>🚗 FRAGILE GARAGE</h2>
+      <p class="sub">Pick your contraption and choose a route or today's Daily Delivery.</p>
+      <div class="vehicle-grid" id="vehicle-grid"></div>
+      <div class="level-grid" id="level-grid"></div>
+      <div class="btn-row">
+        <button class="btn-primary" id="btn-close-garage">▶ Drive Now</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Track Code Modal -->
+  <div class="overlay hidden" id="code-overlay">
+    <div class="card">
+      <h2>🎫 SHAREABLE TRACK CODE</h2>
+      <p class="sub">Copy this route code to challenge friends, or paste any <code>FE1-</code> code below.</p>
+      <textarea class="code-box" id="track-code-input" spellcheck="false"></textarea>
+      <div class="btn-row">
+        <button class="btn-primary" id="btn-load-code">Load Code</button>
+        <button class="btn-accent" id="btn-copy-code">Copy Code</button>
+        <button class="btn-secondary" id="btn-random-code">🎲 Random Seed</button>
+        <button class="btn-secondary" id="btn-close-code">Close</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  // --- Safe Storage ---
+  const storage = {
+    get(k, fallback) {
+      try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : fallback; }
+      catch { return fallback; }
+    },
+    set(k, v) {
+      try { localStorage.setItem(k, JSON.stringify(v)); } catch {}
+    }
+  };
+
+  // --- Deterministic PRNG ---
+  function mulberry32(seed) {
+    let a = seed >>> 0;
+    return function() {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function hashStr(str) {
+    let h = 2166136261 >>> 0;
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+
+  // --- Procedural Web Audio ---
+  const sfx = {
+    ctx: null, muted: false, unlocked: false,
+    unlock() {
+      if (this.unlocked) return;
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        this.ctx = new AC();
+        if (this.ctx.state === 'suspended') this.ctx.resume();
+        this.unlocked = true;
+      } catch {}
+    },
+    tone(freq, endFreq, dur, type = 'triangle', vol = 0.12) {
+      if (this.muted || !this.ctx) return;
+      try {
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + dur);
+        gain.gain.setValueAtTime(vol, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+        osc.connect(gain); gain.connect(this.ctx.destination);
+        osc.start(now); osc.stop(now + dur);
+      } catch {}
+    },
+    shatter() {
+      this.tone(1100, 260, 0.16, 'sawtooth', 0.13);
+      this.tone(1650, 420, 0.12, 'square', 0.08);
+    },
+    spring() {
+      this.tone(180, 680, 0.22, 'sine', 0.16);
+      this.tone(260, 880, 0.18, 'triangle', 0.09);
+    },
+    crack() {
+      this.tone(240, 85, 0.11, 'sawtooth', 0.1);
+    },
+    win() {
+      [523, 659, 784, 1046].forEach((f, i) => {
+        setTimeout(() => this.tone(f, f * 1.02, 0.18, 'triangle', 0.14), i * 85);
+      });
+    },
+    crash() {
+      this.tone(140, 42, 0.35, 'sawtooth', 0.18);
+    }
+  };
+
+  // --- Vehicles ---
+  const VEHICLES = [
+    {
+      id: 'moped', name: 'Tea Moped', emoji: '🛵', meta: 'Agile · 4 Teacups',
+      color: '#facc15', accent: '#f97316', wheelbase: 62, accel: 640, maxSpeed: 460,
+      pitchPower: 2.3, springK: 34, cargoStiff: 22, cargoDamp: 3.8, cargoTiltLimit: 0.72,
+      cargoType: 'teacups', cargoCount: 3
+    },
+    {
+      id: 'van', name: 'Fireworks Van', emoji: '🚐', meta: 'Fast · Boom Crates',
+      color: '#ef4444', accent: '#f59e0b', wheelbase: 86, accel: 760, maxSpeed: 540,
+      pitchPower: 1.9, springK: 42, cargoStiff: 26, cargoDamp: 3.4, cargoTiltLimit: 0.66,
+      cargoType: 'fireworks', cargoCount: 3
+    },
+    {
+      id: 'aquarium', name: 'Aquarium Truck', emoji: '🛻', meta: 'Stable · Slosh Tank',
+      color: '#06b6d4', accent: '#0284c7', wheelbase: 92, accel: 590, maxSpeed: 440,
+      pitchPower: 1.6, springK: 38, cargoStiff: 17, cargoDamp: 2.8, cargoTiltLimit: 0.78,
+      cargoType: 'aquarium', cargoCount: 3
+    }
+  ];
+
+  // --- Handcrafted Levels + Daily Generator ---
+  const BASE_LEVELS = [
+    {
+      id: 'lvl1', name: 'LVL 1 · CANYON PLANK CROSSING', short: 'Canyon Bridge',
+      theme: 'canyon', length: 2400, par: 12.5,
+      bumps: [{x: 420, w: 180, h: -26}, {x: 1550, w: 220, h: -42}, {x: 2050, w: 170, h: -22}],
+      traps: [
+        {type: 'bridge', x: 760, w: 460, planks: 9},
+        {type: 'spring', x: 1850, power: 460, hidden: true}
+      ]
+    },
+    {
+      id: 'lvl2', name: 'LVL 2 · ROOFTOP SPRING TRAP', short: 'Rooftop Trap',
+      theme: 'rooftop', length: 2650, par: 13.8,
+      bumps: [{x: 480, w: 160, h: -35}, {x: 1120, w: 240, h: -48}, {x: 1960, w: 200, h: -36}],
+      traps: [
+        {type: 'spring', x: 760, power: 520, hidden: true},
+        {type: 'bridge', x: 1450, w: 360, planks: 7},
+        {type: 'spring', x: 2220, power: 540, hidden: true}
+      ]
+    },
+    {
+      id: 'lvl3', name: 'LVL 3 · GUSTY HARBOR SEESAW', short: 'Harbor Wind',
+      theme: 'harbor', length: 2800, par: 15.0,
+      bumps: [{x: 440, w: 200, h: -32}, {x: 1720, w: 260, h: -45}],
+      traps: [
+        {type: 'wind', x: 760, w: 420, force: -2.4},
+        {type: 'seesaw', x: 1280, w: 300},
+        {type: 'bridge', x: 2060, w: 420, planks: 8}
+      ]
+    },
+    {
+      id: 'lvl4', name: 'LVL 4 · THE TROLL GAUNTLET', short: 'Troll Gauntlet',
+      theme: 'canyon', length: 2950, par: 15.8,
+      bumps: [{x: 500, w: 190, h: -40}, {x: 1620, w: 220, h: -52}],
+      traps: [
+        {type: 'bridge', x: 820, w: 480, planks: 10},
+        {type: 'wind', x: 1350, w: 340, force: 2.8},
+        {type: 'spring', x: 2080, power: 560, hidden: true},
+        {type: 'spring', x: 2680, power: 490, hidden: true, label: 'TROLL!'}
+      ]
+    },
+    {
+      id: 'lvl5', name: 'LVL 5 · GRAND EXPRESS FINALE', short: 'Grand Finale',
+      theme: 'rooftop', length: 3300, par: 17.5,
+      bumps: [{x: 460, w: 180, h: -38}, {x: 1380, w: 220, h: -54}, {x: 2450, w: 220, h: -48}],
+      traps: [
+        {type: 'spring', x: 760, power: 500, hidden: true},
+        {type: 'bridge', x: 960, w: 380, planks: 8},
+        {type: 'seesaw', x: 1720, w: 320},
+        {type: 'wind', x: 2100, w: 360, force: -2.9},
+        {type: 'bridge', x: 2740, w: 340, planks: 7}
+      ]
+    }
+  ];
+
+  function generateDailyLevel(dateStr) {
+    const rng = mulberry32(hashStr('FRAGILE-' + dateStr));
+    const themes = ['canyon', 'rooftop', 'harbor'];
+    const theme = themes[Math.floor(rng() * themes.length)];
+    const length = 2600 + Math.floor(rng() * 500);
+    const bumps = [];
+    const traps = [];
+    let cursor = 460;
+    while (cursor < length - 420) {
+      const roll = rng();
+      if (roll < 0.30) {
+        const w = 340 + Math.floor(rng() * 140);
+        traps.push({ type: 'bridge', x: cursor, w, planks: 7 + Math.floor(rng() * 3) });
+        cursor += w + 220;
+      } else if (roll < 0.56) {
+        traps.push({ type: 'spring', x: cursor, power: 460 + Math.floor(rng() * 110), hidden: true });
+        cursor += 320;
+      } else if (roll < 0.78) {
+        const w = 300 + Math.floor(rng() * 120);
+        traps.push({ type: 'wind', x: cursor, w, force: (rng() < 0.5 ? -1 : 1) * (2.2 + rng() * 0.9) });
+        cursor += w + 180;
+      } else {
+        bumps.push({ x: cursor, w: 180 + Math.floor(rng() * 80), h: -(30 + Math.floor(rng() * 24)) });
+        cursor += 340;
+      }
+    }
+    return {
+      id: 'daily_' + dateStr,
+      name: `DAILY DELIVERY · ${dateStr}`,
+      short: 'Daily Seed',
+      theme, length, par: +(length / 185).toFixed(1),
+      bumps, traps
+    };
+  }
+
+  function encodeTrackCode(lvl) {
+    const payload = {
+      n: lvl.short || 'Custom', t: lvl.theme, l: lvl.length, p: lvl.par,
+      b: lvl.bumps, tr: lvl.traps
+    };
+    return 'FE1-' + btoa(unescape(encodeURIComponent(JSON.stringify(payload))));
+  }
+
+  function decodeTrackCode(code) {
+    const clean = code.trim();
+    if (!clean.startsWith('FE1-')) throw new Error('Code must start with FE1-');
+    const obj = JSON.parse(decodeURIComponent(escape(atob(clean.slice(4)))));
+    if (!obj || typeof obj.l !== 'number' || !Array.isArray(obj.tr)) throw new Error('Invalid track structure');
+    return {
+      id: 'custom_' + hashStr(clean),
+      name: `CUSTOM · ${(obj.n || 'TRACK').toUpperCase()}`,
+      short: obj.n || 'Custom',
+      theme: ['canyon', 'rooftop', 'harbor'].includes(obj.t) ? obj.t : 'canyon',
+      length: Math.max(1600, Math.min(5000, obj.l)),
+      par: obj.p || 14.0,
+      bumps: Array.isArray(obj.b) ? obj.b : [],
+      traps: obj.tr
+    };
+  }
+
+  // --- DOM Refs ---
+  const canvas = document.getElementById('game-canvas');
+  const ctx = canvas.getContext('2d');
+  const hudTimer = document.getElementById('hud-timer');
+  const hudHearts = document.getElementById('hud-hearts');
+  const hudLevel = document.getElementById('hud-level');
+  const progFill = document.getElementById('prog-fill');
+  const progGhost = document.getElementById('prog-ghost');
+  const centerHint = document.getElementById('center-hint');
+  const toastEl = document.getElementById('toast');
+
+  const endOverlay = document.getElementById('end-overlay');
+  const garageOverlay = document.getElementById('garage-overlay');
+  const codeOverlay = document.getElementById('code-overlay');
+
+  // --- App State ---
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const dailyLevel = generateDailyLevel(todayStr);
+  let currentLevelIdx = 0; // 0..4 base, 5 daily, -1 custom
+  let currentLevel = BASE_LEVELS[0];
+  let currentVehicle = VEHICLES[0];
+  let bestTimes = storage.get('fe_best_times', {});
+  let savedGhosts = storage.get('fe_ghosts', {});
+
+  let W = 960, H = 540, dpr = 1;
+  let rafId = null, lastTime = 0, accTime = 0;
+  let toastTimer = null;
+
+  const input = { gas: false, brake: false };
+  let state = null;
+
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2100);
+  }
+
+  function fmtTime(sec) {
+    const m = Math.floor(sec / 60);
+    const s = Math.floor(sec % 60);
+    const ms = Math.floor((sec - Math.floor(sec)) * 100);
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${String(ms).padStart(2, '0')}`;
+  }
+
+  // --- Terrain & Trap Runtime ---
+  function buildLevelRuntime(lvl) {
+    const runtimeTraps = lvl.traps.map(t => {
+      if (t.type === 'bridge') {
+        const planks = [];
+        const pw = t.w / t.planks;
+        for (let i = 0; i < t.planks; i++) {
+          planks.push({ x: t.x + i * pw, w: pw, touched: false, timer: 0, dropY: 0, rot: 0, fallen: false });
+        }
+        return { ...t, plankObjs: planks };
+      }
+      if (t.type === 'spring') {
+        return { ...t, triggered: false, anim: 0 };
+      }
+      if (t.type === 'seesaw') {
+        return { ...t, angle: 0, angVel: 0 };
+      }
+      return { ...t };
+    });
+    return runtimeTraps;
+  }
+
+  function getBaseGroundY(x, lvl) {
+    const base = 420;
+    let y = base;
+    for (const b of lvl.bumps) {
+      if (x >= b.x && x <= b.x + b.w) {
+        const u = (x - b.x) / b.w;
+        y += b.h * Math.sin(u * Math.PI);
+      }
+    }
+    return y;
+  }
+
+  function sampleSurfaceY(x, lvl, traps) {
+    for (const t of traps) {
+      if (t.type === 'bridge' && x >= t.x && x <= t.x + t.w) {
+        for (const p of t.plankObjs) {
+          if (x >= p.x && x <= p.x + p.w) {
+            if (p.fallen) return 760; // canyon river gap
+            return 420 + p.dropY;
+          }
+        }
+      }
+      if (t.type === 'seesaw' && x >= t.x && x <= t.x + t.w) {
+        const cx = t.x + t.w / 2;
+        return 414 + Math.tan(t.angle) * (x - cx);
+      }
+    }
+    return getBaseGroundY(x, lvl);
+  }
+
+  function makeParGhost(lvl) {
+    const samples = [];
+    const steps = Math.ceil(lvl.par / 0.08);
+    for (let i = 0; i <= steps; i++) {
+      const u = i / steps;
+      const x = 140 + u * (lvl.length - 140);
+      const y = getBaseGroundY(x, lvl) - 24;
+      samples.push([Math.round(x), Math.round(y), 0]);
+    }
+    return samples;
+  }
+
+  function initRun() {
+    endOverlay.classList.add('hidden');
+    const traps = buildLevelRuntime(currentLevel);
+    const ghostData = savedGhosts[currentLevel.id] || makeParGhost(currentLevel);
+    state = {
+      phase: 'ready', // ready, playing, won, lost
+      time: 0,
+      hitstop: 0,
+      shake: 0,
+      camX: 0,
+      traps,
+      car: {
+        x: 140, y: 392, vx: 0, vy: 0,
+        angle: 0, angVel: 0, wheelRot: 0,
+        onGround: true, suspCompress: 0
+      },
+      cargo: {
+        hp: currentVehicle.cargoCount,
+        maxHp: currentVehicle.cargoCount,
+        tilt: 0, tiltVel: 0, invuln: 0
+      },
+      particles: [],
+      popups: [],
+      ghostRec: [],
+      ghostRecTimer: 0,
+      ghostPlay: ghostData
+    };
+    hudLevel.textContent = currentLevel.name;
+    updateHeartsUI();
+    hudTimer.textContent = '00:00.00';
+    progFill.style.width = '0%';
+    progGhost.style.left = '0%';
+    centerHint.style.opacity = '1';
+  }
+
+  function updateHeartsUI() {
+    let html = '';
+    for (let i = 0; i < state.cargo.maxHp; i++) {
+      html += i < state.cargo.hp ? '<span>❤️</span>' : '<span class="heart-lost">❤️</span>';
+    }
+    hudHearts.innerHTML = html;
+  }
+
+  function spawnParticles(x, y, count, colors, speed = 180, gravity = 480) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = (0.35 + Math.random() * 0.85) * speed;
+      state.particles.push({
+        x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 70,
+        size: 3 + Math.random() * 5,
+        color: colors[Math.floor(Math.random() * colors.length)],
+        life: 0.45 + Math.random() * 0.45,
+        maxLife: 0.9, gravity, rot: Math.random() * 6, rotV: (Math.random() - 0.5) * 10
+      });
+    }
+  }
+
+  function spawnPopup(x, y, text, color = '#facc15') {
+    state.popups.push({ x, y, text, color, life: 0.95, vy: -55 });
+  }
+
+  function damageCargo(reason) {
+    if (state.cargo.invuln > 0 || state.phase !== 'playing') return;
+    state.cargo.hp = Math.max(0, state.cargo.hp - 1);
+    state.cargo.invuln = 0.65;
+    state.cargo.tilt *= 0.35;
+    state.cargo.tiltVel = 0;
+    state.hitstop = 0.055;
+    state.shake = 10;
+    updateHeartsUI();
+    sfx.shatter();
+    const colors = currentVehicle.cargoType === 'fireworks'
+      ? ['#ef4444', '#facc15', '#38bdf8', '#a855f7']
+      : currentVehicle.cargoType === 'aquarium'
+      ? ['#38bdf8', '#bae6fd', '#fb923c', '#ffffff']
+      : ['#ffffff', '#fbcfe8', '#fde047', '#93c5fd'];
+    spawnParticles(state.car.x, state.car.y - 54, 18, colors, 240, 520);
+    spawnPopup(state.car.x, state.car.y - 78, reason || 'CRASH!', '#f87171');
+    if (state.cargo.hp <= 0) {
+      failRun('ALL CARGO SHATTERED!');
+    }
+  }
+
+  function failRun(reason) {
+    if (state.phase === 'lost' || state.phase === 'won') return;
+    state.phase = 'lost';
+    sfx.crash();
+    state.shake = 14;
+    showEndModal(false, reason);
+  }
+
+  function winRun() {
+    if (state.phase === 'won' || state.phase === 'lost') return;
+    state.phase = 'won';
+    sfx.win();
+    spawnParticles(state.car.x, state.car.y - 40, 42, ['#facc15', '#22c55e', '#38bdf8', '#f472b6', '#fb923c'], 320, 320);
+    const prevBest = bestTimes[currentLevel.id];
+    const isNewBest = !prevBest || state.time < prevBest;
+    if (isNewBest) {
+      bestTimes[currentLevel.id] = +state.time.toFixed(2);
+      storage.set('fe_best_times', bestTimes);
+      savedGhosts[currentLevel.id] = state.ghostRec;
+      storage.set('fe_ghosts', savedGhosts);
+    }
+    showEndModal(true, isNewBest ? 'NEW PERSONAL BEST! Your ghost is saved.' : 'Safe delivery! Beat your cyan ghost for a faster run.');
+  }
+
+  function showEndModal(won, subText) {
+    document.getElementById('end-title').textContent = won ? '🎉 DELIVERY COMPLETE!' : '💥 CARGO LOST!';
+    document.getElementById('end-sub').textContent = subText;
+    document.getElementById('end-time').textContent = fmtTime(state.time);
+    document.getElementById('end-cargo').textContent = `${state.cargo.hp} / ${state.cargo.maxHp}`;
+    const b = bestTimes[currentLevel.id];
+    document.getElementById('end-best').textContent = b ? fmtTime(b) : '—';
+    document.getElementById('btn-next-lvl').style.display = won ? 'inline-block' : 'none';
+    setTimeout(() => endOverlay.classList.remove('hidden'), won ? 450 : 380);
+  }
+
+  // --- Physics Step (Fixed 1/120s) ---
+  function stepPhysics(dt) {
+    if (state.hitstop > 0) {
+      state.hitstop -= dt;
+      return;
+    }
+    if (state.shake > 0) state.shake = Math.max(0, state.shake - dt * 32);
+
+    // Update particles & popups even after finish
+    for (let i = state.particles.length - 1; i >= 0; i--) {
+      const p = state.particles[i];
+      p.life -= dt;
+      p.vy += p.gravity * dt;
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      p.rot += p.rotV * dt;
+      if (p.life <= 0) state.particles.splice(i, 1);
+    }
+    for (let i = state.popups.length - 1; i >= 0; i--) {
+      const pop = state.popups[i];
+      pop.life -= dt;
+      pop.y += pop.vy * dt;
+      if (pop.life <= 0) state.popups.splice(i, 1);
+    }
+
+    if (state.phase === 'ready') {
+      if (input.gas || input.brake) {
+        state.phase = 'playing';
+        centerHint.style.opacity = '0';
+      } else {
+        return;
+      }
+    }
+    if (state.phase !== 'playing') return;
+
+    state.time += dt;
+    if (state.cargo.invuln > 0) state.cargo.invuln -= dt;
+
+    const c = state.car;
+    const v = currentVehicle;
+    const prevVx = c.vx;
+    const prevVy = c.vy;
+
+    // Input acceleration & pitch control
+    if (input.gas) {
+      c.vx += v.accel * dt * (c.onGround ? 1 : 0.25);
+      c.angVel -= v.pitchPower * dt * (c.onGround ? 0.55 : 1.7);
+    }
+    if (input.brake) {
+      c.vx -= v.accel * 0.85 * dt * (c.onGround ? 1 : 0.25);
+      c.angVel += v.pitchPower * dt * (c.onGround ? 0.55 : 1.7);
+    }
+    c.vx *= Math.pow(c.onGround ? 0.72 : 0.96, dt);
+    c.vx = Math.max(-220, Math.min(v.maxSpeed, c.vx));
+
+    // Gravity
+    c.vy += 980 * dt;
+    c.x += c.vx * dt;
+    c.y += c.vy * dt;
+    if (c.x < 70) { c.x = 70; c.vx = Math.max(0, c.vx); }
+
+    // Wheel ground sampling
+    const hw = v.wheelbase * 0.5;
+    const rx = c.x - Math.cos(c.angle) * hw;
+    const fx = c.x + Math.cos(c.angle) * hw;
+    const gRear = sampleSurfaceY(rx, currentLevel, state.traps);
+    const gFront = sampleSurfaceY(fx, currentLevel, state.traps);
+    const groundY = (gRear + gFront) * 0.5;
+    const targetSlope = Math.atan2(gFront - gRear, Math.max(20, fx - rx));
+
+    const wheelOffset = 22;
+    const wasOnGround = c.onGround;
+    if (c.y + wheelOffset >= groundY && groundY < 680) {
+      const impactVy = c.vy;
+      c.y = groundY - wheelOffset;
+      if (impactVy > 340) {
+        // Hard landing shocks cargo!
+        state.cargo.tiltVel += (Math.random() < 0.5 ? -1 : 1) * (impactVy / 210);
+        state.shake = Math.min(8, impactVy / 85);
+        spawnParticles(c.x, groundY, 6, ['#e2e8f0', '#cbd5e1', '#d6d3d1'], 90, 260);
+      }
+      if (impactVy > 560) {
+        damageCargo('HARD LANDING!');
+      }
+      c.vy = 0;
+      c.onGround = true;
+      c.suspCompress = Math.min(1, c.suspCompress + impactVy * 0.002);
+      // Align gently toward terrain slope
+      const angleDiff = targetSlope - c.angle;
+      c.angVel += angleDiff * 14 * dt;
+      c.angVel *= Math.pow(0.08, dt);
+      if (Math.abs(c.vx) > 90 && Math.random() < 0.28) {
+        spawnParticles(rx, gRear, 1, ['#fef3c7', '#e5e7eb'], 45, 90);
+      }
+    } else {
+      c.onGround = false;
+      c.angVel *= Math.pow(0.45, dt);
+    }
+    c.suspCompress *= Math.pow(0.04, dt);
+    c.angle += c.angVel * dt;
+    c.wheelRot += (c.vx * dt) / 16;
+
+    // Flip check
+    if (Math.abs(c.angle) > 1.45) {
+      failRun('VEHICLE FLIPPED OVER!');
+      return;
+    }
+    // Canyon fall check
+    if (c.y > 570) {
+      failRun('FELL INTO THE CANYON!');
+      return;
+    }
+
+    // Update traps
+    let windForce = 0;
+    for (const t of state.traps) {
+      if (t.type === 'bridge') {
+        for (const p of t.plankObjs) {
+          if (!p.touched && c.onGround && Math.abs(c.x - (p.x + p.w / 2)) < p.w * 0.85) {
+            p.touched = true;
+            sfx.crack();
+          }
+          if (p.touched && !p.fallen) {
+            p.timer += dt;
+            if (p.timer > 0.24) {
+              p.dropY += (p.timer - 0.24) * 920 * dt;
+              p.rot += 2.6 * dt;
+              if (p.dropY > 110) p.fallen = true;
+            }
+          }
+        }
+      } else if (t.type === 'spring') {
+        if (!t.triggered && Math.abs(c.x - t.x) < 34 && Math.abs(c.y + wheelOffset - getBaseGroundY(t.x, currentLevel)) < 36) {
+          t.triggered = true;
+          t.anim = 1;
+          c.vy = -t.power;
+          c.angVel -= 1.65;
+          c.onGround = false;
+          state.cargo.tiltVel += 2.4;
+          state.shake = 7;
+          sfx.spring();
+          spawnPopup(t.x, c.y - 50, t.label || 'BOING!!', '#facc15');
+          spawnParticles(t.x, c.y + 18, 12, ['#facc15', '#fb923c', '#ffffff'], 200, 420);
+        }
+        if (t.anim > 0) t.anim = Math.max(0, t.anim - dt * 2.5);
+      } else if (t.type === 'wind') {
+        if (c.x >= t.x && c.x <= t.x + t.w) {
+          windForce += t.force;
+        }
+      } else if (t.type === 'seesaw') {
+        const cx = t.x + t.w / 2;
+        if (c.onGround && c.x >= t.x && c.x <= t.x + t.w) {
+          const lever = (c.x - cx) / (t.w / 2);
+          t.angVel += lever * 2.4 * dt;
+        }
+        t.angVel += (-t.angle * 3.5) * dt;
+        t.angVel *= Math.pow(0.25, dt);
+        t.angle = Math.max(-0.28, Math.min(0.28, t.angle + t.angVel * dt));
+      }
+    }
+
+    // Cargo spring-damper pendulum physics
+    const accelX = (c.vx - prevVx) / Math.max(0.001, dt);
+    const cargoTorque = -accelX * 0.0038 + c.angle * 1.45 + windForce * 1.35;
+    const restore = -state.cargo.tilt * v.cargoStiff - state.cargo.tiltVel * v.cargoDamp;
+    state.cargo.tiltVel += (cargoTorque + restore) * dt;
+    state.cargo.tilt += state.cargo.tiltVel * dt;
+
+    if (Math.abs(state.cargo.tilt) > v.cargoTiltLimit) {
+      damageCargo(windForce !== 0 ? 'BLOWN OFF!' : 'TOPPLED!');
+    }
+
+    // Record ghost every 80ms
+    state.ghostRecTimer += dt;
+    if (state.ghostRecTimer >= 0.08) {
+      state.ghostRecTimer = 0;
+      state.ghostRec.push([Math.round(c.x), Math.round(c.y), +(c.angle.toFixed(2))]);
+    }
+
+    // Camera follow
+    const targetCam = c.x - W * 0.30;
+    state.camX += (targetCam - state.camX) * Math.min(1, dt * 8);
+
+    // Finish line check
+    if (c.x >= currentLevel.length) {
+      winRun();
+    }
+  }
+
+  // --- Rendering ---
+  function getThemeColors(theme) {
+    if (theme === 'rooftop') {
+      return { sky1: '#0284c7', sky2: '#bae6fd', hill1: '#64748b', hill2: '#475569', road: '#334155', edge: '#facc15', dirt: '#1e293b' };
+    }
+    if (theme === 'harbor') {
+      return { sky1: '#0ea5e9', sky2: '#e0f2fe', hill1: '#0284c7', hill2: '#0369a1', road: '#475569', edge: '#38bdf8', dirt: '#0c4a6e' };
+    }
+    return { sky1: '#38bdf8', sky2: '#fef3c7', hill1: '#ea580c', hill2: '#c2410c', road: '#78350f', edge: '#f59e0b', dirt: '#9a3412' };
+  }
+
+  function render() {
+    const th = getThemeColors(currentLevel.theme);
+    const camX = state.camX;
+    const sx = state.shake > 0 ? (Math.random() - 0.5) * state.shake : 0;
+    const sy = state.shake > 0 ? (Math.random() - 0.5) * state.shake : 0;
+
+    // Sky gradient
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, H);
+    skyGrad.addColorStop(0, th.sky1);
+    skyGrad.addColorStop(1, th.sky2);
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(0, 0, W, H);
+
+    // Scale world vertically so ground stays framed on both desktop & portrait mobile
+    const scale = Math.min(1.15, Math.max(0.68, H / 540));
+    const groundOffsetY = H * 0.78 - 420 * scale;
+
+    // Parallax clouds
+    ctx.fillStyle = 'rgba(255,255,255,0.78)';
+    for (let i = 0; i < 8; i++) {
+      const cx = ((i * 260 - camX * 0.14) % (W + 320) + (W + 320)) % (W + 320) - 120;
+      const cy = 65 + (i % 3) * 42;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 24, 0, Math.PI * 2);
+      ctx.arc(cx + 22, cy - 8, 28, 0, Math.PI * 2);
+      ctx.arc(cx + 48, cy, 22, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Parallax mesas / skyline
+    ctx.fillStyle = th.hill1;
+    ctx.globalAlpha = 0.35;
+    for (let i = -1; i < 10; i++) {
+      const bx = i * 240 - ((camX * 0.25) % 240);
+      const bh = 90 + ((i * 53) % 70);
+      ctx.fillRect(bx, H - bh - 60, 160, bh + 80);
+    }
+    ctx.globalAlpha = 1;
+
+    ctx.save();
+    ctx.translate(sx, groundOffsetY + sy);
+    ctx.scale(scale, scale);
+    ctx.translate(-camX, 0);
+
+    // River / void below bridges
+    for (const t of state.traps) {
+      if (t.type === 'bridge') {
+        ctx.fillStyle = '#06b6d4';
+        ctx.fillRect(t.x - 10, 485, t.w + 20, 260);
+        ctx.fillStyle = 'rgba(255,255,255,0.35)';
+        for (let wx = t.x; wx < t.x + t.w; wx += 48) {
+          ctx.fillRect(wx + ((state.time * 40) % 24), 500, 24, 5);
+        }
+      }
+    }
+
+    // Solid terrain polygon (skipping bridge gaps)
+    const startX = Math.max(-100, Math.floor(camX / 20) * 20 - 60);
+    const endX = Math.min(currentLevel.length + 500, camX + W / scale + 120);
+
+    const isBridgeX = (x) => state.traps.some(t => t.type === 'bridge' && x > t.x + 4 && x < t.x + t.w - 4);
+
+    let segStart = startX;
+    for (let x = startX; x <= endX; x += 16) {
+      const inGap = isBridgeX(x);
+      if (inGap || x + 16 > endX) {
+        if (x > segStart) {
+          ctx.beginPath();
+          ctx.moveTo(segStart, 760);
+          for (let px = segStart; px <= x; px += 16) {
+            ctx.lineTo(px, getBaseGroundY(px, currentLevel));
+          }
+          ctx.lineTo(x, 760);
+          ctx.closePath();
+          ctx.fillStyle = th.dirt;
+          ctx.fill();
+
+          // Road top stripe
+          ctx.beginPath();
+          for (let px = segStart; px <= x; px += 16) {
+            const gy = getBaseGroundY(px, currentLevel);
+            if (px === segStart) ctx.moveTo(px, gy);
+            else ctx.lineTo(px, gy);
+          }
+          ctx.lineWidth = 10;
+          ctx.strokeStyle = th.road;
+          ctx.stroke();
+          ctx.lineWidth = 3;
+          ctx.strokeStyle = th.edge;
+          ctx.stroke();
+        }
+        segStart = x + 16;
+      }
+    }
+
+    // Draw Traps
+    for (const t of state.traps) {
+      if (t.type === 'bridge') {
+        // Rope posts
+        ctx.fillStyle = '#78350f';
+        ctx.fillRect(t.x - 10, 385, 10, 42);
+        ctx.fillRect(t.x + t.w, 385, 10, 42);
+        for (const p of t.plankObjs) {
+          if (p.fallen) continue;
+          ctx.save();
+          ctx.translate(p.x + p.w / 2, 422 + p.dropY);
+          ctx.rotate(p.rot);
+          ctx.fillStyle = p.touched ? '#f59e0b' : '#b45309';
+          ctx.fillRect(-p.w / 2 + 2, -5, p.w - 4, 12);
+          ctx.strokeStyle = '#451a03';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(-p.w / 2 + 2, -5, p.w - 4, 12);
+          ctx.restore();
+        }
+      } else if (t.type === 'spring') {
+        const gy = getBaseGroundY(t.x, currentLevel);
+        const lift = t.anim * 28;
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(t.x - 22, gy - 4, 44, 8);
+        if (t.triggered) {
+          ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(t.x - 12, gy); ctx.lineTo(t.x + 12, gy - lift * 0.4);
+          ctx.lineTo(t.x - 12, gy - lift * 0.8); ctx.lineTo(t.x + 12, gy - lift);
+          ctx.stroke();
+        }
+        ctx.fillStyle = t.triggered ? '#facc15' : '#eab308';
+        ctx.fillRect(t.x - 22, gy - 8 - lift, 44, 7);
+        // Subtle hazard stripes
+        ctx.fillStyle = '#111827';
+        ctx.fillRect(t.x - 12, gy - 8 - lift, 6, 7);
+        ctx.fillRect(t.x + 4, gy - 8 - lift, 6, 7);
+      } else if (t.type === 'wind') {
+        const dir = Math.sign(t.force);
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.11)';
+        ctx.fillRect(t.x, 190, t.w, 230);
+        ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+        ctx.lineWidth = 2.5;
+        for (let i = 0; i < 6; i++) {
+          const wy = 220 + i * 32;
+          const off = ((state.time * 220 * dir + i * 70) % t.w + t.w) % t.w;
+          ctx.beginPath();
+          ctx.moveTo(t.x + off, wy);
+          ctx.lineTo(t.x + off + dir * 36, wy);
+          ctx.stroke();
+        }
+      } else if (t.type === 'seesaw') {
+        const cx = t.x + t.w / 2;
+        ctx.fillStyle = '#475569';
+        ctx.beginPath(); ctx.moveTo(cx - 18, 434); ctx.lineTo(cx, 412); ctx.lineTo(cx + 18, 434); ctx.fill();
+        ctx.save();
+        ctx.translate(cx, 414);
+        ctx.rotate(t.angle);
+        ctx.fillStyle = '#f97316';
+        ctx.fillRect(-t.w / 2, -6, t.w, 12);
+        ctx.strokeStyle = '#7c2d12'; ctx.lineWidth = 2;
+        ctx.strokeRect(-t.w / 2, -6, t.w, 12);
+        ctx.restore();
+      }
+    }
+
+    // Finish Arch
+    const fx = currentLevel.length;
+    const fgy = getBaseGroundY(fx, currentLevel);
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(fx - 6, fgy - 135, 12, 135);
+    ctx.fillStyle = '#22c55e';
+    ctx.fillRect(fx - 46, fgy - 145, 92, 28);
+    ctx.fillStyle = '#fff';
+    ctx.font = '900 13px Inter, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('FINISH', fx, fgy - 127);
+
+    // Ghost Silhouette
+    if (state.ghostPlay && state.ghostPlay.length > 1) {
+      const idx = Math.min(state.ghostPlay.length - 1, Math.floor(state.time / 0.08));
+      const g = state.ghostPlay[idx];
+      if (g) {
+        ctx.save();
+        ctx.translate(g[0], g[1]);
+        ctx.rotate(g[2] || 0);
+        ctx.globalAlpha = 0.42;
+        ctx.fillStyle = '#22d3ee';
+        ctx.shadowColor = '#22d3ee';
+        ctx.shadowBlur = 14;
+        ctx.fillRect(-28, -16, 56, 22);
+        ctx.beginPath(); ctx.arc(-20, 12, 11, 0, Math.PI * 2); ctx.arc(20, 12, 11, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+        progGhost.style.left = Math.min(100, Math.max(0, (g[0] / currentLevel.length) * 100)) + '%';
+      }
+    }
+
+    // Player Vehicle + Cargo
+    drawVehicle(state.car, currentVehicle, state.cargo);
+
+    // Particles
+    for (const p of state.particles) {
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.rotate(p.rot);
+      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+      ctx.fillStyle = p.color;
+      ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size);
+      ctx.restore();
+    }
+
+    // Floating Popups
+    for (const pop of state.popups) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, pop.life * 1.4);
+      ctx.font = '900 18px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = '#0f172a';
+      ctx.strokeText(pop.text, pop.x, pop.y);
+      ctx.fillStyle = pop.color;
+      ctx.fillText(pop.text, pop.x, pop.y);
+      ctx.restore();
+    }
+
+    ctx.restore();
+
+    // Update HUD DOM
+    hudTimer.textContent = fmtTime(state.time);
+    progFill.style.width = Math.min(100, Math.max(0, (state.car.x / currentLevel.length) * 100)) + '%';
+  }
+
+  function drawVehicle(c, v, cargo) {
+    ctx.save();
+    ctx.translate(c.x, c.y + c.suspCompress * 4);
+    ctx.rotate(c.angle);
+
+    const hw = v.wheelbase * 0.42;
+
+    // Suspension struts
+    ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(-hw, 2); ctx.lineTo(-hw, 14);
+    ctx.moveTo(hw, 2); ctx.lineTo(hw, 14);
+    ctx.stroke();
+
+    // Chassis
+    ctx.fillStyle = v.color;
+    ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 2.5;
+    if (v.id === 'moped') {
+      ctx.beginPath();
+      ctx.roundRect(-28, -14, 56, 20, 8);
+      ctx.fill(); ctx.stroke();
+      // Handlebars & courier helmet
+      ctx.fillStyle = '#0f172a'; ctx.fillRect(16, -28, 4, 16);
+      ctx.fillStyle = '#facc15'; ctx.beginPath(); ctx.arc(4, -26, 9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    } else if (v.id === 'van') {
+      ctx.beginPath();
+      ctx.roundRect(-40, -24, 80, 30, 7);
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#bae6fd'; ctx.fillRect(14, -20, 20, 12);
+    } else {
+      ctx.beginPath();
+      ctx.roundRect(-42, -16, 84, 22, 6);
+      ctx.fill(); ctx.stroke();
+      ctx.fillStyle = v.accent;
+      ctx.fillRect(8, -28, 28, 16); ctx.strokeRect(8, -28, 28, 16);
+      ctx.fillStyle = '#e0f2fe'; ctx.fillRect(18, -25, 14, 10);
+    }
+
+    // Wheels
+    [-hw, hw].forEach(wx => {
+      ctx.save();
+      ctx.translate(wx, 14);
+      ctx.rotate(c.wheelRot);
+      ctx.fillStyle = '#1e293b'; ctx.beginPath(); ctx.arc(0, 0, 12, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 2; ctx.stroke();
+      ctx.fillStyle = '#cbd5e1'; ctx.beginPath(); ctx.arc(0, 0, 5, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#64748b'; ctx.beginPath(); ctx.moveTo(-5, 0); ctx.lineTo(5, 0); ctx.stroke();
+      ctx.restore();
+    });
+
+    // Wobbling Cargo Stack
+    if (cargo.hp > 0) {
+      ctx.save();
+      const pivotX = v.id === 'moped' ? -14 : -12;
+      const pivotY = v.id === 'van' ? -24 : -14;
+      ctx.translate(pivotX, pivotY);
+      ctx.rotate(cargo.tilt);
+
+      // Spring rack
+      ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.moveTo(-8, 0); ctx.lineTo(8, -5); ctx.lineTo(-8, -10); ctx.stroke();
+
+      for (let i = 0; i < cargo.hp; i++) {
+        const y = -12 - i * 16;
+        if (v.cargoType === 'teacups') {
+          ctx.fillStyle = i === cargo.hp - 1 ? '#fde68a' : (i % 2 === 0 ? '#ffffff' : '#fbcfe8');
+          ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.8;
+          ctx.beginPath(); ctx.roundRect(-13 + i * 1.5, y - 13, 26 - i * 3, 13, 4); ctx.fill(); ctx.stroke();
+          if (i === cargo.hp - 1) {
+            // Cake candle
+            ctx.fillStyle = '#f43f5e'; ctx.fillRect(-2, y - 20, 4, 7);
+            ctx.fillStyle = '#facc15'; ctx.beginPath(); ctx.arc(0, y - 22, 3, 0, Math.PI * 2); ctx.fill();
+          }
+        } else if (v.cargoType === 'fireworks') {
+          const crateColors = ['#facc15', '#38bdf8', '#a855f7'];
+          ctx.fillStyle = crateColors[i % crateColors.length];
+          ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 2;
+          ctx.fillRect(-14, y - 14, 28, 14); ctx.strokeRect(-14, y - 14, 28, 14);
+        } else {
+          // Aquarium glass tank
+          ctx.fillStyle = 'rgba(56, 189, 248, 0.55)';
+          ctx.strokeStyle = '#e0f2fe'; ctx.lineWidth = 2;
+          ctx.fillRect(-18, y - 14, 36, 14); ctx.strokeRect(-18, y - 14, 36, 14);
+          if (i === 0) {
+            ctx.fillStyle = '#fb923c';
+            ctx.beginPath(); ctx.arc(Math.sin(state.time * 4) * 6, y - 7, 4, 0, Math.PI * 2); ctx.fill();
+          }
+        }
+      }
+
+      // Danger tilt indicator
+      if (Math.abs(cargo.tilt) > v.cargoTiltLimit * 0.68) {
+        ctx.fillStyle = '#ef4444';
+        ctx.font = '900 16px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('!', 0, -24 - cargo.hp * 16);
+      }
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  // --- Loop & Resize ---
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth;
+    H = window.innerHeight;
+    canvas.width = Math.floor(W * dpr);
+    canvas.height = Math.floor(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (state) render();
+  }
+
+  function loop(ts) {
+    if (!lastTime) lastTime = ts;
+    const rawDt = Math.min(0.05, Math.max(0, (ts - lastTime) / 1000));
+    lastTime = ts;
+    accTime += rawDt;
+    const fixed = 1 / 120;
+    while (accTime >= fixed) {
+      stepPhysics(fixed);
+      accTime -= fixed;
+    }
+    render();
+    rafId = requestAnimationFrame(loop);
+  }
+
+  // --- UI & Controls Wiring ---
+  function renderGarageModal() {
+    const vg = document.getElementById('vehicle-grid');
+    vg.innerHTML = VEHICLES.map(v => `
+      <div class="veh-card ${v.id === currentVehicle.id ? 'selected' : ''}" data-vid="${v.id}">
+        <div class="veh-emoji">${v.emoji}</div>
+        <div class="veh-name">${v.name}</div>
+        <div class="veh-meta">${v.meta}</div>
+      </div>
+    `).join('');
+    vg.querySelectorAll('.veh-card').forEach(el => {
+      el.addEventListener('click', () => {
+        sfx.unlock();
+        currentVehicle = VEHICLES.find(v => v.id === el.dataset.vid) || VEHICLES[0];
+        renderGarageModal();
+        initRun();
+      });
+    });
+
+    const lg = document.getElementById('level-grid');
+    const allChoices = [...BASE_LEVELS, dailyLevel];
+    lg.innerHTML = allChoices.map((l, idx) => {
+      const b = bestTimes[l.id];
+      return `
+        <button class="lvl-btn ${currentLevel.id === l.id ? 'active' : ''}" data-lidx="${idx}">
+          ${idx === 5 ? '🌟 Daily' : 'LVL ' + (idx + 1)}
+          <small>${l.short}${b ? ' · ' + b.toFixed(1) + 's' : ''}</small>
+        </button>
+      `;
+    }).join('');
+    lg.querySelectorAll('.lvl-btn').forEach(el => {
+      el.addEventListener('click', () => {
+        sfx.unlock();
+        const idx = Number(el.dataset.lidx);
+        currentLevelIdx = idx;
+        currentLevel = idx === 5 ? dailyLevel : BASE_LEVELS[idx];
+        renderGarageModal();
+        initRun();
+      });
+    });
+  }
+
+  function bindPedal(el, key) {
+    const down = (e) => { e.preventDefault(); sfx.unlock(); input[key] = true; el.classList.add('active'); };
+    const up = (e) => { e.preventDefault(); input[key] = false; el.classList.remove('active'); };
+    el.addEventListener('pointerdown', down);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointerleave', up);
+    el.addEventListener('pointercancel', up);
+  }
+
+  bindPedal(document.getElementById('pedal-gas'), 'gas');
+  bindPedal(document.getElementById('pedal-brake'), 'brake');
+
+  window.addEventListener('keydown', (e) => {
+    if (document.activeElement && document.activeElement.tagName === 'TEXTAREA') return;
+    sfx.unlock();
+    if (e.code === 'ArrowRight' || e.code === 'KeyD') { input.gas = true; document.getElementById('pedal-gas').classList.add('active'); }
+    if (e.code === 'ArrowLeft' || e.code === 'KeyA') { input.brake = true; document.getElementById('pedal-brake').classList.add('active'); }
+    if (e.code === 'KeyR') { initRun(); showToast('Instant Restart!'); }
+  });
+  window.addEventListener('keyup', (e) => {
+    if (e.code === 'ArrowRight' || e.code === 'KeyD') { input.gas = false; document.getElementById('pedal-gas').classList.remove('active'); }
+    if (e.code === 'ArrowLeft' || e.code === 'KeyA') { input.brake = false; document.getElementById('pedal-brake').classList.remove('active'); }
+  });
+
+  document.getElementById('btn-restart').addEventListener('click', () => { sfx.unlock(); initRun(); });
+  document.getElementById('btn-retry-lvl').addEventListener('click', () => { sfx.unlock(); initRun(); });
+  document.getElementById('btn-next-lvl').addEventListener('click', () => {
+    sfx.unlock();
+    if (currentLevelIdx >= 0 && currentLevelIdx < BASE_LEVELS.length - 1) {
+      currentLevelIdx++;
+      currentLevel = BASE_LEVELS[currentLevelIdx];
+    } else {
+      currentLevelIdx = 5;
+      currentLevel = dailyLevel;
+    }
+    initRun();
+  });
+
+  document.getElementById('btn-garage').addEventListener('click', () => {
+    sfx.unlock(); renderGarageModal(); garageOverlay.classList.remove('hidden');
+  });
+  document.getElementById('btn-close-garage').addEventListener('click', () => {
+    garageOverlay.classList.add('hidden');
+  });
+
+  document.getElementById('btn-code').addEventListener('click', () => {
+    sfx.unlock();
+    document.getElementById('track-code-input').value = encodeTrackCode(currentLevel);
+    codeOverlay.classList.remove('hidden');
+  });
+  document.getElementById('btn-close-code').addEventListener('click', () => codeOverlay.classList.add('hidden'));
+  document.getElementById('btn-copy-code').addEventListener('click', () => {
+    const box = document.getElementById('track-code-input');
+    box.select();
+    try { navigator.clipboard.writeText(box.value); } catch { document.execCommand('copy'); }
+    showToast('Track Code Copied!');
+  });
+  document.getElementById('btn-load-code').addEventListener('click', () => {
+    try {
+      currentLevel = decodeTrackCode(document.getElementById('track-code-input').value);
+      currentLevelIdx = -1;
+      codeOverlay.classList.add('hidden');
+      initRun();
+      showToast('Custom Track Loaded!');
+    } catch (err) {
+      showToast('Invalid Track Code');
+    }
+  });
+  document.getElementById('btn-random-code').addEventListener('click', () => {
+    const seed = 'SEED-' + Math.floor(Math.random() * 999999);
+    const rndLvl = generateDailyLevel(seed);
+    rndLvl.name = `CUSTOM · ${seed}`;
+    rndLvl.short = seed;
+    document.getElementById('track-code-input').value = encodeTrackCode(rndLvl);
+    showToast('Generated Random Seed!');
+  });
+
+  document.getElementById('btn-share-run').addEventListener('click', () => {
+    const hearts = '❤️'.repeat(state.cargo.hp) + '🖤'.repeat(state.cargo.maxHp - state.cargo.hp);
+    const txt = `🚚 Fragile Express | ${currentLevel.short}\n⏱️ ${fmtTime(state.time)} | ${hearts}\n🚗 ${currentVehicle.name}`;
+    try { navigator.clipboard.writeText(txt); } catch {}
+    showToast('Run Summary Copied!');
+  });
+
+  document.getElementById('btn-mute').addEventListener('click', (e) => {
+    sfx.unlock();
+    sfx.muted = !sfx.muted;
+    e.currentTarget.textContent = sfx.muted ? '🔇' : '🔊';
+  });
+
+  window.addEventListener('resize', resize);
+  window.onload = () => {
+    resize();
+    initRun();
+    if (rafId) cancelAnimationFrame(rafId);
+    rafId = requestAnimationFrame(loop);
+  };
+})();
+</script>
+</body>
+</html>
