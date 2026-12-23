@@ -4,10 +4,13 @@ import { EventBus } from './core/EventBus';
 import { GameState } from './core/GameState';
 import { InputManager } from './core/InputManager';
 import { gameConfig } from './data/gameConfig';
+import { CargoStack } from './physics/CargoStack';
 import { PhysicsWorld } from './physics/PhysicsWorld';
+import { VehicleRig } from './physics/VehicleRig';
 import { HudOverlay } from './ui/HudOverlay';
 import { CameraRig } from './world/CameraRig';
 import { SceneManager } from './world/SceneManager';
+import { createTeaMopedVisuals } from './world/VehicleMeshFactory';
 
 async function bootstrap(): Promise<void> {
   const canvas = document.getElementById('game-canvas');
@@ -26,34 +29,63 @@ async function bootstrap(): Promise<void> {
   const { brakeBtn, gasBtn } = hud.getPedalElements();
   input.bindPedals(brakeBtn, gasBtn);
 
-  // Temporary Canyon reference floor + yellow placeholder box (replaced in P1-T4/T5)
-  const floorGeo = new THREE.BoxGeometry(120, 1, 6);
-  const floorMat = new THREE.MeshLambertMaterial({ color: '#d97706' });
-  const floorMesh = new THREE.Mesh(floorGeo, floorMat);
-  floorMesh.position.set(45, -0.5, 0);
+  // Temporary flat Canyon reference floor (replaced by Stage 1 TrackBuilder in P1-T5)
+  const floorMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(140, 1, 6),
+    new THREE.MeshLambertMaterial({ color: '#d97706' }),
+  );
+  floorMesh.position.set(55, -0.5, 0);
   floorMesh.receiveShadow = true;
   sceneManager.scene.add(floorMesh);
-  physics.createStaticBox(45, -0.5, 60, 0.5, 3, 0, 0.9);
+  physics.createStaticBox(55, -0.5, 70, 0.5, 3, 0, 0.9);
 
-  const markerGeo = new THREE.BoxGeometry(1.6, 0.9, 1.0);
-  const markerMat = new THREE.MeshLambertMaterial({ color: '#FACC15' });
-  const markerMesh = new THREE.Mesh(markerGeo, markerMat);
-  markerMesh.castShadow = true;
-  sceneManager.scene.add(markerMesh);
-  let markerBody = physics.createDynamic2DBox(0, 0.8, 0.8, 0.45, 0.5, 1.0).body;
+  const vehicle = new VehicleRig(physics, 0, 0.9, 'tea_moped');
+  const cargo = new CargoStack(bus, vehicle.spec);
+  const visuals = createTeaMopedVisuals(vehicle.spec.cargo_slots);
+  sceneManager.scene.add(visuals.root);
+  sceneManager.scene.add(visuals.shadowMesh);
 
   let runElapsed = 0;
+  let hitstopRemainingMs = 0;
   let lastTimeMs = performance.now();
 
-  const resetPreview = (): void => {
-    physics.reset();
-    physics.createStaticBox(45, -0.5, 60, 0.5, 3, 0, 0.9);
-    markerBody = physics.createDynamic2DBox(0, 0.8, 0.8, 0.45, 0.5, 1.0).body;
+  const syncVisuals = (): void => {
+    const pos = vehicle.getPosition();
+    const telemetry = vehicle.getTelemetry();
+
+    visuals.root.position.set(pos.x, pos.y, pos.z);
+    visuals.root.rotation.z = vehicle.getPitch();
+
+    visuals.rearWheel.position.y = -0.24 + telemetry.wheelCompression[0] * 0.45;
+    visuals.frontWheel.position.y = -0.24 + telemetry.wheelCompression[1] * 0.45;
+    visuals.rearWheel.rotation.z = -telemetry.wheelSpin;
+    visuals.frontWheel.rotation.z = -telemetry.wheelSpin;
+
+    const heightAbove = Math.max(0, pos.y - telemetry.groundY - 0.65);
+    const shadowScale = Math.max(0.45, 1 - heightAbove * 0.12);
+    visuals.shadowMesh.position.set(pos.x, telemetry.groundY + 0.02, 0);
+    visuals.shadowMesh.scale.set(shadowScale, shadowScale, shadowScale);
+
+    const angles = cargo.getAngles();
+    const remaining = cargo.getRemaining();
+    for (let i = 0; i < visuals.cargoSegments.length; i += 1) {
+      const seg = visuals.cargoSegments[i];
+      seg.visible = i < remaining;
+      seg.rotation.z = i === 0 ? angles[0] : angles[i] - angles[i - 1];
+    }
+  };
+
+  const resetRun = (): void => {
+    vehicle.reset(0, 0.9);
+    cargo.reset();
+    hitstopRemainingMs = 0;
     runElapsed = 0;
+    hud.setCargoHearts(cargo.getRemaining(), cargo.getTotal());
     hud.updateTimer(0);
     hud.updateProgress(0);
-    cameraRig.snapTo(0, 0.8);
-    if (gameState.phase !== 'READY') {
+    syncVisuals();
+    cameraRig.snapTo(0, 0.9);
+    if (!gameState.is('READY')) {
       gameState.transition('READY');
     }
   };
@@ -64,53 +96,69 @@ async function bootstrap(): Promise<void> {
     }
   });
 
-  bus.on('RESTART_REQUESTED', () => {
-    resetPreview();
+  bus.on('HITSTOP_REQUEST', ({ durationMs }) => {
+    if (durationMs > 0) {
+      hitstopRemainingMs = Math.max(hitstopRemainingMs, durationMs);
+    }
   });
 
-  const onResize = (): void => {
+  bus.on('CARGO_SHATTERED', () => {
+    if (gameState.is('PLAY')) {
+      gameState.transition('FAIL');
+    }
+  });
+
+  bus.on('RESTART_REQUESTED', () => {
+    resetRun();
+  });
+
+  window.addEventListener('resize', () => {
     sceneManager.resize(window.innerWidth, window.innerHeight);
     cameraRig.onResize(window.innerWidth, window.innerHeight);
-  };
+  });
 
-  const onVisibilityChange = (): void => {
+  document.addEventListener('visibilitychange', () => {
     physics.setPaused(document.hidden);
-  };
-
-  window.addEventListener('resize', onResize);
-  document.addEventListener('visibilitychange', onVisibilityChange);
+  });
 
   console.info(
-    `[Fragile Express] Config v${gameConfig.version} ready (${gameConfig.vehicles.length} vehicles, ${gameConfig.traps.length} traps)`,
+    `[Fragile Express] Config v${gameConfig.version} ready (${vehicle.spec.name})`,
   );
 
   gameState.transition('READY');
-  cameraRig.snapTo(0, 0.8);
+  syncVisuals();
+  cameraRig.snapTo(0, 0.9);
 
   const tick = (nowMs: number): void => {
     const rawDt = Math.max(0, (nowMs - lastTimeMs) / 1000);
     lastTimeMs = nowMs;
 
-    const { throttle } = input.getState();
-    const { clampedDt } = physics.step(rawDt, () => {
-      if (throttle !== 0) {
-        markerBody.applyImpulse({ x: throttle * 0.25, y: 0, z: 0 }, true);
-      }
-    });
+    if (hitstopRemainingMs > 0) {
+      hitstopRemainingMs = Math.max(0, hitstopRemainingMs - rawDt * 1000);
+    } else {
+      const { throttle } = input.getState();
+      const { clampedDt } = physics.step(rawDt, (fixedDt) => {
+        vehicle.step(fixedDt, throttle);
+        const telemetry = vehicle.getTelemetry();
+        cargo.step(fixedDt, {
+          accelX: telemetry.accelX,
+          chassisSlope: telemetry.chassisSlope,
+          landingImpact: telemetry.landingImpact,
+          worldPos: vehicle.getPosition(),
+        });
+      });
 
-    if (gameState.is('PLAY') && !physics.paused) {
-      runElapsed += clampedDt;
-      hud.updateTimer(runElapsed);
+      if (gameState.is('PLAY') && !physics.paused) {
+        runElapsed += clampedDt;
+        hud.updateTimer(runElapsed);
+      }
     }
 
-    const pos = markerBody.translation();
-    const rot = markerBody.rotation();
-    const vel = markerBody.linvel();
-    markerMesh.position.set(pos.x, pos.y, pos.z);
-    markerMesh.quaternion.set(rot.x, rot.y, rot.z, rot.w);
-
-    hud.updateProgress(pos.x / 90);
-    cameraRig.update(clampedDt, pos, vel, Math.abs(vel.y) < 0.25);
+    const pos = vehicle.getPosition();
+    const vel = vehicle.getVelocity();
+    syncVisuals();
+    hud.updateProgress(pos.x / 110);
+    cameraRig.update(Math.min(rawDt, 0.05), pos, vel, vehicle.isGrounded());
     sceneManager.updateSunTarget(pos.x);
     sceneManager.render(cameraRig.camera);
 
