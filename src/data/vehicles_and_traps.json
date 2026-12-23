@@ -1,0 +1,191 @@
+{
+  "version": "1.0.0",
+  "physics_constants": {
+    "fixed_dt": 0.0083333,
+    "max_frame_dt": 0.05,
+    "gravity_y": -19.6,
+    "instant_restart_ms": 200,
+    "cargo_hitstop_ms": 55,
+    "cargo_invuln_s": 0.65
+  },
+  "vehicles": [
+    {
+      "id": "tea_moped",
+      "name": "Tea Moped",
+      "unlock_stage": 1,
+      "coin_cost": 0,
+      "wheelbase": 1.6,
+      "max_speed": 18.0,
+      "accel": 24.0,
+      "pitch_torque": 9.5,
+      "cargo_slots": 3,
+      "cargo_tilt_limit_rad": 0.72,
+      "trait": "agile_air_pitch"
+    },
+    {
+      "id": "fireworks_van",
+      "name": "Fireworks Van",
+      "unlock_stage": 5,
+      "coin_cost": 450,
+      "wheelbase": 2.3,
+      "max_speed": 21.5,
+      "accel": 28.0,
+      "pitch_torque": 7.8,
+      "cargo_slots": 3,
+      "cargo_tilt_limit_rad": 0.66,
+      "trait": "crate_boost_on_loss"
+    },
+    {
+      "id": "aquarium_pickup",
+      "name": "Aquarium Pickup",
+      "unlock_stage": 12,
+      "coin_cost": 900,
+      "wheelbase": 2.5,
+      "max_speed": 17.5,
+      "accel": 22.0,
+      "pitch_torque": 6.5,
+      "cargo_slots": 3,
+      "cargo_tilt_limit_rad": 0.78,
+      "trait": "slosh_impact_damping"
+    },
+    {
+      "id": "pizza_trike",
+      "name": "Pizza Gyro-Trike",
+      "unlock_stage": 18,
+      "coin_cost": 1400,
+      "wheelbase": 1.8,
+      "max_speed": 19.8,
+      "accel": 26.0,
+      "pitch_torque": 8.6,
+      "cargo_slots": 4,
+      "cargo_tilt_limit_rad": 0.7,
+      "trait": "wind_gyro_resist"
+    },
+    {
+      "id": "skyscraper_van",
+      "name": "Skyscraper Van",
+      "unlock_stage": 25,
+      "coin_cost": 2200,
+      "wheelbase": 2.4,
+      "max_speed": 17.0,
+      "accel": 21.5,
+      "pitch_torque": 6.2,
+      "cargo_slots": 5,
+      "cargo_tilt_limit_rad": 0.62,
+      "trait": "coin_bonus_35pct"
+    },
+    {
+      "id": "bouncy_bus",
+      "name": "Bouncy Castle Bus",
+      "unlock_stage": 34,
+      "coin_cost": 3200,
+      "wheelbase": 2.9,
+      "max_speed": 18.5,
+      "accel": 23.0,
+      "pitch_torque": 6.8,
+      "cargo_slots": 4,
+      "cargo_tilt_limit_rad": 0.76,
+      "trait": "soft_landing_bounce"
+    },
+    {
+      "id": "piano_flatbed",
+      "name": "Grand Piano Flatbed",
+      "unlock_stage": 45,
+      "coin_cost": 4500,
+      "wheelbase": 2.7,
+      "max_speed": 20.2,
+      "accel": 25.5,
+      "pitch_torque": 7.4,
+      "cargo_slots": 3,
+      "cargo_tilt_limit_rad": 0.68,
+      "trait": "musical_impact_chords"
+    },
+    {
+      "id": "crown_limo",
+      "name": "Golden Crown Limo",
+      "unlock_stage": 60,
+      "coin_cost": 0,
+      "wheelbase": 3.2,
+      "max_speed": 23.0,
+      "accel": 30.0,
+      "pitch_torque": 8.4,
+      "cargo_slots": 3,
+      "cargo_tilt_limit_rad": 0.74,
+      "trait": "endgame_gold_trail"
+    }
+  ],
+  "traps": [
+    {
+      "id": "bridge",
+      "world_intro": 1,
+      "drop_delay_s": 0.24,
+      "tell": "creak_and_amber_flash"
+    },
+    {
+      "id": "spring",
+      "world_intro": 1,
+      "launch_impulse": 14.5,
+      "tell": "caution_stripe_seam"
+    },
+    {
+      "id": "ac_updraft",
+      "world_intro": 2,
+      "lift_force": 11.0,
+      "tell": "rising_air_ribbons"
+    },
+    {
+      "id": "fake_finish",
+      "world_intro": 2,
+      "launch_impulse": 13.0,
+      "tell": "paper_banner_flutter"
+    },
+    {
+      "id": "wind_gust",
+      "world_intro": 3,
+      "torque_force": 2.6,
+      "tell": "animated_wind_streaks"
+    },
+    {
+      "id": "seesaw",
+      "world_intro": 3,
+      "max_angle_rad": 0.28,
+      "tell": "orange_pivot_plank"
+    },
+    {
+      "id": "conveyor",
+      "world_intro": 4,
+      "belt_speed": -7.5,
+      "tell": "moving_chevron_arrows"
+    },
+    {
+      "id": "glass_panel",
+      "world_intro": 4,
+      "max_touches": 1,
+      "tell": "cyan_cracked_glass"
+    },
+    {
+      "id": "wrecking_ball",
+      "world_intro": 4,
+      "period_s": 2.4,
+      "tell": "swinging_chain_shadow"
+    },
+    {
+      "id": "ice_patch",
+      "world_intro": 5,
+      "friction_mult": 0.18,
+      "tell": "glossy_blue_sheen"
+    },
+    {
+      "id": "falling_icicle",
+      "world_intro": 5,
+      "tell_delay_s": 0.6,
+      "tell": "shake_and_snow_dust"
+    },
+    {
+      "id": "lava_geyser",
+      "world_intro": 6,
+      "cycle_s": 3.0,
+      "tell": "glowing_floor_vent"
+    }
+  ]
+}
