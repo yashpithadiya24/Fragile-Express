@@ -1,4 +1,4 @@
-import type { EventBus } from '../core/EventBus';
+import type { EventBus, RunResult } from '../core/EventBus';
 
 function formatTime(seconds: number): string {
   const safe = Math.max(0, Number.isFinite(seconds) ? seconds : 0);
@@ -22,6 +22,11 @@ export class HudOverlay {
   private readonly restartBtn: HTMLButtonElement;
   private readonly hintEl: HTMLElement;
   private readonly toastEl: HTMLElement;
+  private readonly modalEl: HTMLElement;
+  private readonly modalTitleEl: HTMLElement;
+  private readonly modalStarsEl: HTMLElement;
+  private readonly modalStatsEl: HTMLElement;
+  private readonly retryBtn: HTMLButtonElement;
   private readonly brakeBtn: HTMLButtonElement;
   private readonly gasBtn: HTMLButtonElement;
 
@@ -33,9 +38,7 @@ export class HudOverlay {
   constructor(bus: EventBus, root?: HTMLElement) {
     this.bus = bus;
     const targetRoot = root ?? document.getElementById('hud-root');
-    if (!targetRoot) {
-      throw new Error('HudOverlay could not find #hud-root element');
-    }
+    if (!targetRoot) throw new Error('HudOverlay could not find #hud-root element');
     this.root = targetRoot;
 
     this.root.innerHTML = `
@@ -60,6 +63,14 @@ export class HudOverlay {
         <div class="hud-toast" data-role="toast" hidden></div>
         <div class="hud-hint" data-role="hint">HOLD GAS [D / →] TO DRIVE</div>
       </div>
+      <div class="hud-modal" data-role="modal" hidden>
+        <div class="hud-card" data-interactive="true">
+          <div class="hud-card-title" data-role="modal-title"></div>
+          <div class="hud-stars" data-role="modal-stars"></div>
+          <div class="hud-card-stats" data-role="modal-stats"></div>
+          <button type="button" class="hud-retry-btn" data-role="retry">Retry (R)</button>
+        </div>
+      </div>
       <div class="hud-pedals">
         <button type="button" class="pedal-btn pedal-brake" data-role="brake" data-interactive="true">BRAKE</button>
         <button type="button" class="pedal-btn pedal-gas" data-role="gas" data-interactive="true">GAS</button>
@@ -74,13 +85,18 @@ export class HudOverlay {
     this.muteBtn = this.query<HTMLButtonElement>('[data-role="mute"]');
     this.hintEl = this.query('[data-role="hint"]');
     this.toastEl = this.query('[data-role="toast"]');
+    this.modalEl = this.query('[data-role="modal"]');
+    this.modalTitleEl = this.query('[data-role="modal-title"]');
+    this.modalStarsEl = this.query('[data-role="modal-stars"]');
+    this.modalStatsEl = this.query('[data-role="modal-stats"]');
+    this.retryBtn = this.query<HTMLButtonElement>('[data-role="retry"]');
     this.brakeBtn = this.query<HTMLButtonElement>('[data-role="brake"]');
     this.gasBtn = this.query<HTMLButtonElement>('[data-role="gas"]');
 
     this.setCargoHearts(3, 3);
     this.updateProgress(0);
-
     this.restartBtn.addEventListener('click', this.onRestartClick);
+    this.retryBtn.addEventListener('click', this.onRestartClick);
     this.muteBtn.addEventListener('click', this.onMuteClick);
 
     this.unsubs.push(
@@ -97,8 +113,17 @@ export class HudOverlay {
       this.bus.on('TRAP_TRIGGERED', ({ label, trapType }) => {
         this.showToast(label ?? `${trapType.toUpperCase()}!`);
       }),
+      this.bus.on('RUN_WIN', (result) => this.showEndModal(true, result)),
+      this.bus.on('RUN_FAIL', (result) => this.showEndModal(false, result)),
+      this.bus.on('RESTART_REQUESTED', () => {
+        this.modalEl.hidden = true;
+      }),
+      this.bus.on('RUN_STARTED', () => {
+        this.modalEl.hidden = true;
+      }),
       this.bus.on('GAME_STATE_CHANGED', ({ next }) => {
         if (next === 'READY') {
+          this.modalEl.hidden = true;
           this.updateTimer(0);
           this.updateProgress(0);
         }
@@ -124,15 +149,11 @@ export class HudOverlay {
   setCargoHearts(remaining: number, total: number): void {
     const safeTotal = Math.max(0, Math.floor(total));
     const safeRem = Math.max(0, Math.min(safeTotal, Math.floor(remaining)));
-    const full = '❤️'.repeat(safeRem);
-    const empty = '🖤'.repeat(safeTotal - safeRem);
-    this.heartsEl.textContent = `${full}${empty}`;
+    this.heartsEl.textContent = `${'❤️'.repeat(safeRem)}${'🖤'.repeat(safeTotal - safeRem)}`;
   }
 
   showToast(text: string): void {
-    if (this.toastTimeout !== null) {
-      clearTimeout(this.toastTimeout);
-    }
+    if (this.toastTimeout !== null) clearTimeout(this.toastTimeout);
     this.toastEl.textContent = text;
     this.toastEl.hidden = false;
     this.toastTimeout = setTimeout(() => {
@@ -147,12 +168,22 @@ export class HudOverlay {
       this.toastTimeout = null;
     }
     this.restartBtn.removeEventListener('click', this.onRestartClick);
+    this.retryBtn.removeEventListener('click', this.onRestartClick);
     this.muteBtn.removeEventListener('click', this.onMuteClick);
-    for (const unsub of this.unsubs) {
-      unsub();
-    }
+    for (const unsub of this.unsubs) unsub();
     this.unsubs.length = 0;
     this.root.innerHTML = '';
+  }
+
+  private showEndModal(win: boolean, result: RunResult): void {
+    this.modalTitleEl.textContent = win
+      ? 'DELIVERY COMPLETE!'
+      : result.reason === 'fell'
+        ? 'FELL IN CANYON!'
+        : 'CARGO SHATTERED!';
+    this.modalStarsEl.textContent = `${'★'.repeat(result.stars)}${'☆'.repeat(3 - result.stars)}`;
+    this.modalStatsEl.textContent = `Time: ${result.timeSeconds.toFixed(2)}s (Par ${result.parTimeSeconds.toFixed(2)}s) • Cargo: ${result.cargoRemaining}/${result.cargoTotal}`;
+    this.modalEl.hidden = false;
   }
 
   private readonly onRestartClick = (): void => {
@@ -168,9 +199,7 @@ export class HudOverlay {
 
   private query<T extends HTMLElement>(selector: string): T {
     const el = this.root.querySelector<T>(selector);
-    if (!el) {
-      throw new Error(`HudOverlay missing element: ${selector}`);
-    }
+    if (!el) throw new Error(`HudOverlay missing element: ${selector}`);
     return el;
   }
 }

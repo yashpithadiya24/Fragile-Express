@@ -1,16 +1,18 @@
-import * as THREE from 'three';
 import './styles.css';
-import { EventBus } from './core/EventBus';
-import { GameState } from './core/GameState';
+import { EventBus, type RunResult } from './core/EventBus';
+import { computeStarRating, GameState } from './core/GameState';
 import { InputManager } from './core/InputManager';
-import { gameConfig } from './data/gameConfig';
+import { gameConfig, PHYSICS_CONSTANTS } from './data/gameConfig';
 import { CargoStack } from './physics/CargoStack';
 import { PhysicsWorld } from './physics/PhysicsWorld';
+import { TrapController } from './physics/TrapController';
 import { VehicleRig } from './physics/VehicleRig';
 import { HudOverlay } from './ui/HudOverlay';
 import { CameraRig } from './world/CameraRig';
 import { SceneManager } from './world/SceneManager';
+import { buildStage1 } from './world/TrackBuilder';
 import { createTeaMopedVisuals } from './world/VehicleMeshFactory';
+import { VFXManager } from './world/VFXManager';
 
 async function bootstrap(): Promise<void> {
   const canvas = document.getElementById('game-canvas');
@@ -29,17 +31,15 @@ async function bootstrap(): Promise<void> {
   const { brakeBtn, gasBtn } = hud.getPedalElements();
   input.bindPedals(brakeBtn, gasBtn);
 
-  // Temporary flat Canyon reference floor (replaced by Stage 1 TrackBuilder in P1-T5)
-  const floorMesh = new THREE.Mesh(
-    new THREE.BoxGeometry(140, 1, 6),
-    new THREE.MeshLambertMaterial({ color: '#d97706' }),
+  const track = buildStage1(physics, sceneManager.scene);
+  const traps = new TrapController(physics, bus, track.layout, sceneManager.scene);
+  const vfx = new VFXManager(bus, sceneManager.scene);
+  const vehicle = new VehicleRig(
+    physics,
+    track.layout.startX,
+    track.layout.startY,
+    'tea_moped',
   );
-  floorMesh.position.set(55, -0.5, 0);
-  floorMesh.receiveShadow = true;
-  sceneManager.scene.add(floorMesh);
-  physics.createStaticBox(55, -0.5, 70, 0.5, 3, 0, 0.9);
-
-  const vehicle = new VehicleRig(physics, 0, 0.9, 'tea_moped');
   const cargo = new CargoStack(bus, vehicle.spec);
   const visuals = createTeaMopedVisuals(vehicle.spec.cargo_slots);
   sceneManager.scene.add(visuals.root);
@@ -47,7 +47,19 @@ async function bootstrap(): Promise<void> {
 
   let runElapsed = 0;
   let hitstopRemainingMs = 0;
+  let restartTimer: ReturnType<typeof setTimeout> | null = null;
   let lastTimeMs = performance.now();
+
+  const buildRunResult = (stars: 0 | 1 | 2 | 3, reason?: string): RunResult => ({
+    stageId: 'w1_s1',
+    vehicleId: vehicle.spec.id,
+    timeSeconds: runElapsed,
+    parTimeSeconds: track.layout.parTimeSeconds,
+    cargoRemaining: cargo.getRemaining(),
+    cargoTotal: cargo.getTotal(),
+    stars,
+    reason,
+  });
 
   const syncVisuals = (): void => {
     const pos = vehicle.getPosition();
@@ -55,7 +67,6 @@ async function bootstrap(): Promise<void> {
 
     visuals.root.position.set(pos.x, pos.y, pos.z);
     visuals.root.rotation.z = vehicle.getPitch();
-
     visuals.rearWheel.position.y = -0.24 + telemetry.wheelCompression[0] * 0.45;
     visuals.frontWheel.position.y = -0.24 + telemetry.wheelCompression[1] * 0.45;
     visuals.rearWheel.rotation.z = -telemetry.wheelSpin;
@@ -76,15 +87,17 @@ async function bootstrap(): Promise<void> {
   };
 
   const resetRun = (): void => {
-    vehicle.reset(0, 0.9);
+    traps.reset();
+    vehicle.reset(track.layout.startX, track.layout.startY);
     cargo.reset();
+    vfx.clear();
     hitstopRemainingMs = 0;
     runElapsed = 0;
     hud.setCargoHearts(cargo.getRemaining(), cargo.getTotal());
     hud.updateTimer(0);
     hud.updateProgress(0);
     syncVisuals();
-    cameraRig.snapTo(0, 0.9);
+    cameraRig.snapTo(track.layout.startX, track.layout.startY);
     if (!gameState.is('READY')) {
       gameState.transition('READY');
     }
@@ -92,24 +105,33 @@ async function bootstrap(): Promise<void> {
 
   bus.on('INPUT_CHANGED', ({ gas, brake }) => {
     if (gameState.is('READY') && (gas || brake)) {
-      gameState.transition('PLAY');
+      if (gameState.transition('PLAY')) {
+        bus.emit('RUN_STARTED', { stageId: 'w1_s1', vehicleId: vehicle.spec.id });
+      }
     }
   });
 
   bus.on('HITSTOP_REQUEST', ({ durationMs }) => {
-    if (durationMs > 0) {
-      hitstopRemainingMs = Math.max(hitstopRemainingMs, durationMs);
-    }
+    if (durationMs > 0) hitstopRemainingMs = Math.max(hitstopRemainingMs, durationMs);
   });
 
   bus.on('CARGO_SHATTERED', () => {
-    if (gameState.is('PLAY')) {
-      gameState.transition('FAIL');
+    if (gameState.is('PLAY') && gameState.transition('FAIL')) {
+      bus.emit('RUN_FAIL', buildRunResult(0, 'shattered'));
     }
   });
 
-  bus.on('RESTART_REQUESTED', () => {
-    resetRun();
+  bus.on('RESTART_REQUESTED', ({ immediate }) => {
+    if (restartTimer !== null) clearTimeout(restartTimer);
+    if (immediate) {
+      restartTimer = null;
+      resetRun();
+      return;
+    }
+    restartTimer = setTimeout(() => {
+      restartTimer = null;
+      resetRun();
+    }, PHYSICS_CONSTANTS.instant_restart_ms);
   });
 
   window.addEventListener('resize', () => {
@@ -122,12 +144,12 @@ async function bootstrap(): Promise<void> {
   });
 
   console.info(
-    `[Fragile Express] Config v${gameConfig.version} ready (${vehicle.spec.name})`,
+    `[Fragile Express] Stage 1 ready (config v${gameConfig.version}, ${vehicle.spec.name})`,
   );
 
   gameState.transition('READY');
   syncVisuals();
-  cameraRig.snapTo(0, 0.9);
+  cameraRig.snapTo(track.layout.startX, track.layout.startY);
 
   const tick = (nowMs: number): void => {
     const rawDt = Math.max(0, (nowMs - lastTimeMs) / 1000);
@@ -135,19 +157,25 @@ async function bootstrap(): Promise<void> {
 
     if (hitstopRemainingMs > 0) {
       hitstopRemainingMs = Math.max(0, hitstopRemainingMs - rawDt * 1000);
-    } else {
+    } else if (gameState.is('READY') || gameState.is('PLAY')) {
       const { throttle } = input.getState();
+      const driveThrottle = gameState.is('PLAY') ? throttle : 0;
       const { clampedDt } = physics.step(rawDt, (fixedDt) => {
-        vehicle.step(fixedDt, throttle);
+        vehicle.step(fixedDt, driveThrottle);
+        const pos = vehicle.getPosition();
+        traps.step(fixedDt, pos, vehicle.isGrounded(), (impulse) => {
+          vehicle.applyVerticalLaunch(impulse);
+        });
         const telemetry = vehicle.getTelemetry();
         cargo.step(fixedDt, {
           accelX: telemetry.accelX,
           chassisSlope: telemetry.chassisSlope,
           landingImpact: telemetry.landingImpact,
-          worldPos: vehicle.getPosition(),
+          worldPos: pos,
         });
       });
 
+      traps.syncVisuals(clampedDt);
       if (gameState.is('PLAY') && !physics.paused) {
         runElapsed += clampedDt;
         hud.updateTimer(runElapsed);
@@ -156,8 +184,24 @@ async function bootstrap(): Promise<void> {
 
     const pos = vehicle.getPosition();
     const vel = vehicle.getVelocity();
+    if (gameState.is('PLAY')) {
+      if (pos.x >= track.layout.finishX && gameState.transition('WIN')) {
+        const stars = computeStarRating(
+          cargo.getRemaining(),
+          cargo.getTotal(),
+          runElapsed,
+          track.layout.parTimeSeconds,
+        );
+        bus.emit('RUN_WIN', buildRunResult(stars));
+      } else if (pos.y < track.layout.fallY && gameState.transition('FAIL')) {
+        bus.emit('RUN_FAIL', buildRunResult(0, 'fell'));
+      }
+    }
+
     syncVisuals();
-    hud.updateProgress(pos.x / 110);
+    vfx.update(Math.min(rawDt, 0.05));
+    const span = track.layout.finishX - track.layout.startX;
+    hud.updateProgress((pos.x - track.layout.startX) / span);
     cameraRig.update(Math.min(rawDt, 0.05), pos, vel, vehicle.isGrounded());
     sceneManager.updateSunTarget(pos.x);
     sceneManager.render(cameraRig.camera);

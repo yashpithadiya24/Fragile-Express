@@ -182,6 +182,63 @@ body {
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.25);
 }
 
+.hud-modal {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(15, 23, 42, 0.45);
+  pointer-events: auto;
+}
+
+.hud-modal[hidden] {
+  display: none;
+}
+
+.hud-card {
+  width: min(340px, 92vw);
+  background: var(--hud-bg);
+  color: var(--hud-text);
+  border: 2px solid rgba(250, 204, 21, 0.55);
+  border-radius: 18px;
+  padding: 20px;
+  text-align: center;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.4);
+}
+
+.hud-card-title {
+  font-weight: 900;
+  font-size: 1.2rem;
+  letter-spacing: 0.04em;
+}
+
+.hud-stars {
+  font-size: 2rem;
+  color: var(--accent-yellow);
+  margin: 8px 0;
+  letter-spacing: 4px;
+}
+
+.hud-card-stats {
+  font-size: 0.9rem;
+  opacity: 0.92;
+  margin-bottom: 16px;
+}
+
+.hud-retry-btn {
+  appearance: none;
+  border: none;
+  border-radius: 12px;
+  padding: 10px 22px;
+  background: var(--accent-yellow);
+  color: #111827;
+  font-weight: 900;
+  font-size: 0.95rem;
+  cursor: pointer;
+}
+
 .hud-pedals {
   display: flex;
   justify-content: space-between;
