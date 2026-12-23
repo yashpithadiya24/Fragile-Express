@@ -75,3 +75,9 @@ src/
 ## 4. Ghost Encoding & Track Code v1 Spec
 - **Ghost Binary Format:** Sample `[x, y, pitchAngle]` at `12.5 Hz` (every 80ms). Store as `Int16Array` quantized deltas (15s run = ~188 frames × 6 bytes = **1.1 KB** per ghost—tiny enough for `localStorage`, Cloud Save, and URL hash sharing).
 - **Track Code (`FE1-...`):** JSON object minified → UTF-8 → Base64 URL-safe string prefixed with `FE1-`. Max 40 track modules, validated strictly against `schemas/track_code_v1.schema.json` before instantiation to prevent malformed/crash codes.
+
+### Low-RAM Local Dev & Cloud Offload Policy
+- **4 GB RAM Hardware Constraint:** Local development runs on a 4 GB RAM laptop (~1 GB free RAM). Never install Playwright, Puppeteer, Chromium, Draco, or KTX2 native/headless binaries locally.
+- **Single-Worker Low-Memory Tests:** Vitest is locked to single-worker mode (`pool: 'forks'`, `singleFork: true`) and physics tests must always call `dispose()` in teardown; use `NODE_OPTIONS=--max-old-space-size=512` when needed.
+- **Lightweight Procedural Phase 1–3 Geometry:** Phases 1–3 rely on procedural Three.js geometry and `InstancedMesh` rather than heavy local GLB/texture pipelines.
+- **Cloud Offload for Heavy Tooling:** Heavy asset compression (Draco/KTX2) and automated multi-viewport browser QA are offloaded to GitHub Codespaces / CI.
