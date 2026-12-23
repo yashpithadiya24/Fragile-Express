@@ -52,3 +52,208 @@ body {
 #hud-root [data-interactive="true"] {
   pointer-events: auto;
 }
+
+.hud-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+}
+
+.hud-pill {
+  background: var(--hud-bg);
+  color: var(--hud-text);
+  border: 1px solid rgba(248, 250, 252, 0.14);
+  border-radius: 14px;
+  padding: 8px 14px;
+  backdrop-filter: blur(6px);
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.25);
+}
+
+.hud-status {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.hud-timer {
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  font-size: 1.05rem;
+  letter-spacing: 0.03em;
+}
+
+.hud-hearts {
+  font-size: 1rem;
+  letter-spacing: 2px;
+}
+
+.hud-stage {
+  min-width: 200px;
+  max-width: 320px;
+  flex: 1;
+  text-align: center;
+}
+
+.hud-stage-label {
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--accent-yellow);
+  margin-bottom: 6px;
+}
+
+.hud-progress-track {
+  position: relative;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(248, 250, 252, 0.18);
+  overflow: visible;
+}
+
+.hud-progress-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent-amber), var(--accent-yellow));
+  transition: width 80ms linear;
+}
+
+.hud-ghost-dot {
+  position: absolute;
+  top: 50%;
+  left: 0%;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--accent-cyan);
+  border: 2px solid #0f172a;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 0 8px var(--accent-cyan);
+}
+
+.hud-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.hud-btn {
+  appearance: none;
+  border: 1px solid rgba(248, 250, 252, 0.2);
+  border-radius: 12px;
+  background: var(--hud-bg);
+  color: var(--hud-text);
+  font-weight: 800;
+  font-size: 0.95rem;
+  min-width: 42px;
+  height: 42px;
+  cursor: pointer;
+}
+
+.hud-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 0 16px;
+}
+
+.hud-hint {
+  background: var(--hud-bg);
+  color: var(--accent-yellow);
+  border: 2px solid var(--accent-yellow);
+  border-radius: 999px;
+  padding: 8px 18px;
+  font-weight: 800;
+  font-size: 0.85rem;
+  letter-spacing: 0.06em;
+  animation: hud-pulse 1.4s ease-in-out infinite;
+}
+
+.hud-toast {
+  background: var(--accent-amber);
+  color: #111827;
+  border-radius: 999px;
+  padding: 6px 16px;
+  font-weight: 900;
+  font-size: 0.9rem;
+  letter-spacing: 0.04em;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.25);
+}
+
+.hud-pedals {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  padding: 16px 20px 20px;
+}
+
+.pedal-btn {
+  appearance: none;
+  min-width: 112px;
+  height: 64px;
+  border-radius: 16px;
+  border: 2px solid rgba(248, 250, 252, 0.25);
+  background: var(--hud-bg);
+  color: var(--hud-text);
+  font-weight: 900;
+  font-size: 1rem;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  touch-action: none;
+  transition: transform 60ms ease, background-color 80ms ease;
+}
+
+.pedal-gas {
+  border-color: var(--accent-yellow);
+  color: var(--accent-yellow);
+}
+
+.pedal-brake {
+  border-color: var(--accent-amber);
+  color: var(--accent-amber);
+}
+
+.pedal-btn.active {
+  transform: scale(0.95);
+  background: rgba(250, 204, 21, 0.24);
+}
+
+@keyframes hud-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.72;
+    transform: scale(0.97);
+  }
+}
+
+@media (orientation: portrait) {
+  .hud-top {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 10px 12px;
+  }
+
+  .hud-stage {
+    order: 3;
+    flex-basis: 100%;
+    max-width: none;
+  }
+
+  .hud-pedals {
+    min-height: 18vh;
+    padding: 12px 16px 22px;
+  }
+
+  .pedal-btn {
+    width: 42vw;
+    max-width: 180px;
+    height: 76px;
+    font-size: 1.05rem;
+  }
+}

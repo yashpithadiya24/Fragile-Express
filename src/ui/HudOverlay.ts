@@ -1,0 +1,176 @@
+import type { EventBus } from '../core/EventBus';
+
+function formatTime(seconds: number): string {
+  const safe = Math.max(0, Number.isFinite(seconds) ? seconds : 0);
+  const mins = Math.floor(safe / 60);
+  const secs = Math.floor(safe % 60);
+  const centis = Math.floor((safe * 100) % 100);
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}.${String(centis).padStart(2, '0')}`;
+}
+
+/**
+ * Lightweight HTML/CSS HUD overlay mounted into #hud-root.
+ */
+export class HudOverlay {
+  private readonly bus: EventBus;
+  private readonly root: HTMLElement;
+  private readonly timerEl: HTMLElement;
+  private readonly heartsEl: HTMLElement;
+  private readonly progressFillEl: HTMLElement;
+  private readonly ghostDotEl: HTMLElement;
+  private readonly muteBtn: HTMLButtonElement;
+  private readonly restartBtn: HTMLButtonElement;
+  private readonly hintEl: HTMLElement;
+  private readonly toastEl: HTMLElement;
+  private readonly brakeBtn: HTMLButtonElement;
+  private readonly gasBtn: HTMLButtonElement;
+
+  private muted = false;
+  private hasDriven = false;
+  private toastTimeout: ReturnType<typeof setTimeout> | null = null;
+  private readonly unsubs: Array<() => void> = [];
+
+  constructor(bus: EventBus, root?: HTMLElement) {
+    this.bus = bus;
+    const targetRoot = root ?? document.getElementById('hud-root');
+    if (!targetRoot) {
+      throw new Error('HudOverlay could not find #hud-root element');
+    }
+    this.root = targetRoot;
+
+    this.root.innerHTML = `
+      <div class="hud-top">
+        <div class="hud-pill hud-status">
+          <span class="hud-timer" data-role="timer">00:00.00</span>
+          <span class="hud-hearts" data-role="hearts" aria-label="Cargo remaining"></span>
+        </div>
+        <div class="hud-pill hud-stage">
+          <div class="hud-stage-label">W1-S1 • SUNLIT CANYON</div>
+          <div class="hud-progress-track">
+            <div class="hud-progress-fill" data-role="progress-fill"></div>
+            <div class="hud-ghost-dot" data-role="ghost-dot" title="Ghost"></div>
+          </div>
+        </div>
+        <div class="hud-actions">
+          <button type="button" class="hud-btn" data-role="restart" title="Restart (R)">R</button>
+          <button type="button" class="hud-btn" data-role="mute" aria-pressed="false" title="Toggle Audio">🔊</button>
+        </div>
+      </div>
+      <div class="hud-center">
+        <div class="hud-toast" data-role="toast" hidden></div>
+        <div class="hud-hint" data-role="hint">HOLD GAS [D / →] TO DRIVE</div>
+      </div>
+      <div class="hud-pedals">
+        <button type="button" class="pedal-btn pedal-brake" data-role="brake" data-interactive="true">BRAKE</button>
+        <button type="button" class="pedal-btn pedal-gas" data-role="gas" data-interactive="true">GAS</button>
+      </div>
+    `;
+
+    this.timerEl = this.query('[data-role="timer"]');
+    this.heartsEl = this.query('[data-role="hearts"]');
+    this.progressFillEl = this.query('[data-role="progress-fill"]');
+    this.ghostDotEl = this.query('[data-role="ghost-dot"]');
+    this.restartBtn = this.query<HTMLButtonElement>('[data-role="restart"]');
+    this.muteBtn = this.query<HTMLButtonElement>('[data-role="mute"]');
+    this.hintEl = this.query('[data-role="hint"]');
+    this.toastEl = this.query('[data-role="toast"]');
+    this.brakeBtn = this.query<HTMLButtonElement>('[data-role="brake"]');
+    this.gasBtn = this.query<HTMLButtonElement>('[data-role="gas"]');
+
+    this.setCargoHearts(3, 3);
+    this.updateProgress(0);
+
+    this.restartBtn.addEventListener('click', this.onRestartClick);
+    this.muteBtn.addEventListener('click', this.onMuteClick);
+
+    this.unsubs.push(
+      this.bus.on('INPUT_CHANGED', ({ gas, brake }) => {
+        if (!this.hasDriven && (gas || brake)) {
+          this.hasDriven = true;
+          this.hintEl.hidden = true;
+        }
+      }),
+      this.bus.on('CARGO_HIT', ({ remaining, total, reason }) => {
+        this.setCargoHearts(remaining, total);
+        this.showToast(reason === 'tilt' ? 'CARGO TILTED!' : 'CARGO HIT!');
+      }),
+      this.bus.on('TRAP_TRIGGERED', ({ label, trapType }) => {
+        this.showToast(label ?? `${trapType.toUpperCase()}!`);
+      }),
+      this.bus.on('GAME_STATE_CHANGED', ({ next }) => {
+        if (next === 'READY') {
+          this.updateTimer(0);
+          this.updateProgress(0);
+        }
+      }),
+    );
+  }
+
+  getPedalElements(): { brakeBtn: HTMLButtonElement; gasBtn: HTMLButtonElement } {
+    return { brakeBtn: this.brakeBtn, gasBtn: this.gasBtn };
+  }
+
+  updateTimer(seconds: number): void {
+    this.timerEl.textContent = formatTime(seconds);
+  }
+
+  updateProgress(progress: number, ghostProgress = 0): void {
+    const pct = Math.max(0, Math.min(1, progress)) * 100;
+    const ghostPct = Math.max(0, Math.min(1, ghostProgress)) * 100;
+    this.progressFillEl.style.width = `${pct.toFixed(1)}%`;
+    this.ghostDotEl.style.left = `${ghostPct.toFixed(1)}%`;
+  }
+
+  setCargoHearts(remaining: number, total: number): void {
+    const safeTotal = Math.max(0, Math.floor(total));
+    const safeRem = Math.max(0, Math.min(safeTotal, Math.floor(remaining)));
+    const full = '❤️'.repeat(safeRem);
+    const empty = '🖤'.repeat(safeTotal - safeRem);
+    this.heartsEl.textContent = `${full}${empty}`;
+  }
+
+  showToast(text: string): void {
+    if (this.toastTimeout !== null) {
+      clearTimeout(this.toastTimeout);
+    }
+    this.toastEl.textContent = text;
+    this.toastEl.hidden = false;
+    this.toastTimeout = setTimeout(() => {
+      this.toastEl.hidden = true;
+      this.toastTimeout = null;
+    }, 1500);
+  }
+
+  dispose(): void {
+    if (this.toastTimeout !== null) {
+      clearTimeout(this.toastTimeout);
+      this.toastTimeout = null;
+    }
+    this.restartBtn.removeEventListener('click', this.onRestartClick);
+    this.muteBtn.removeEventListener('click', this.onMuteClick);
+    for (const unsub of this.unsubs) {
+      unsub();
+    }
+    this.unsubs.length = 0;
+    this.root.innerHTML = '';
+  }
+
+  private readonly onRestartClick = (): void => {
+    this.bus.emit('RESTART_REQUESTED', { immediate: true });
+  };
+
+  private readonly onMuteClick = (): void => {
+    this.muted = !this.muted;
+    this.muteBtn.textContent = this.muted ? '🔇' : '🔊';
+    this.muteBtn.setAttribute('aria-pressed', String(this.muted));
+    this.bus.emit('AUDIO_MUTE_TOGGLED', { muted: this.muted });
+  };
+
+  private query<T extends HTMLElement>(selector: string): T {
+    const el = this.root.querySelector<T>(selector);
+    if (!el) {
+      throw new Error(`HudOverlay missing element: ${selector}`);
+    }
+    return el;
+  }
+}
