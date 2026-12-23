@@ -128,24 +128,29 @@ function addCanyonScenery(group: THREE.Group): void {
   group.add(river);
 
   const mesaGeo = new THREE.BoxGeometry(1, 1, 1);
-  const mesaMat = new THREE.MeshLambertMaterial({ color: '#B45309' });
-  const specs: Array<[number, number, number, number, number, number]> = [
-    [6, 4, -14, 12, 14, 6],
-    [24, 5, -18, 10, 18, 7],
-    [42, 3, -22, 16, 16, 8],
-    [64, 5, -16, 12, 18, 6],
-    [84, 4, -15, 14, 15, 7],
+  const mesaMat = new THREE.MeshLambertMaterial({ color: '#FFFFFF' });
+  const specs: Array<[number, number, number, number, number, number, string]> = [
+    [4, -1.5, -22, 11, 8, 6, '#C26D3A'],
+    [22, -0.5, -28, 13, 11, 7, '#D97706'],
+    [42, -2.0, -34, 16, 9, 8, '#C26D3A'],
+    [64, -0.5, -26, 12, 12, 6, '#D97706'],
+    [86, -1.5, -24, 14, 9, 7, '#C26D3A'],
   ];
 
   const mesas = new THREE.InstancedMesh(mesaGeo, mesaMat, specs.length);
   const dummy = new THREE.Object3D();
-  specs.forEach(([x, y, z, sx, sy, sz], i) => {
+  const mesaColor = new THREE.Color();
+  specs.forEach(([x, y, z, sx, sy, sz, color], i) => {
     dummy.position.set(x, y, z);
     dummy.scale.set(sx, sy, sz);
     dummy.updateMatrix();
     mesas.setMatrixAt(i, dummy.matrix);
+    mesas.setColorAt(i, mesaColor.set(color));
   });
   mesas.instanceMatrix.needsUpdate = true;
+  if (mesas.instanceColor) {
+    mesas.instanceColor.needsUpdate = true;
+  }
   group.add(mesas);
 }
 

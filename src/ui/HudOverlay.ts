@@ -181,7 +181,11 @@ export class HudOverlay {
       : result.reason === 'fell'
         ? 'FELL IN CANYON!'
         : 'CARGO SHATTERED!';
-    this.modalStarsEl.textContent = `${'★'.repeat(result.stars)}${'☆'.repeat(3 - result.stars)}`;
+    this.modalStarsEl.innerHTML = Array.from({ length: 3 }, (_, i) =>
+      i < result.stars
+        ? '<span class="star earned">★</span>'
+        : '<span class="star empty">☆</span>',
+    ).join('');
     this.modalStatsEl.textContent = `Time: ${result.timeSeconds.toFixed(2)}s (Par ${result.parTimeSeconds.toFixed(2)}s) • Cargo: ${result.cargoRemaining}/${result.cargoTotal}`;
     this.modalEl.hidden = false;
   }

@@ -216,9 +216,16 @@ body {
 
 .hud-stars {
   font-size: 2rem;
-  color: var(--accent-yellow);
   margin: 8px 0;
   letter-spacing: 4px;
+}
+
+.hud-stars .star.earned {
+  color: var(--accent-yellow);
+}
+
+.hud-stars .star.empty {
+  color: rgba(248, 250, 252, 0.25);
 }
 
 .hud-card-stats {

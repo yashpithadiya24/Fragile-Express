@@ -47,6 +47,7 @@ export class SceneManager {
     this.sunLight.shadow.camera.top = 18;
     this.sunLight.shadow.camera.bottom = -14;
     this.sunLight.shadow.bias = -0.0005;
+    this.sunLight.shadow.normalBias = 0.04;
 
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
