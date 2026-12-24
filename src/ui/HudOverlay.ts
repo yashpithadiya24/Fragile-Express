@@ -50,7 +50,7 @@ export class HudOverlay {
           <span class="hud-hearts" data-role="hearts" aria-label="Cargo remaining"></span>
         </div>
         <div class="hud-pill hud-stage">
-          <div class="hud-stage-label" data-role="stage-label">W1-S1 • SUNLIT WARMUP</div>
+          <button type="button" class="hud-stage-label" data-role="stage-label" title="Select Stage">W1-S1 • SUNLIT WARMUP ▾</button>
           <div class="hud-progress-track">
             <div class="hud-progress-fill" data-role="progress-fill"></div>
             <div class="hud-ghost-dot" data-role="ghost-dot" title="Ghost"></div>
@@ -106,6 +106,7 @@ export class HudOverlay {
     this.retryBtn.addEventListener('click', this.onRestartClick);
     this.nextStageBtn.addEventListener('click', this.onNextStageClick);
     this.muteBtn.addEventListener('click', this.onMuteClick);
+    this.stageLabelEl.addEventListener('click', this.onStageLabelClick);
 
     this.unsubs.push(
       this.bus.on('INPUT_CHANGED', ({ gas, brake }) => {
@@ -144,7 +145,7 @@ export class HudOverlay {
   }
 
   setStageInfo(stageIndex: number, stageName: string): void {
-    this.stageLabelEl.textContent = `W1-S${stageIndex} • ${stageName.toUpperCase()}`;
+    this.stageLabelEl.textContent = `W1-S${stageIndex} • ${stageName.toUpperCase()} ▾`;
   }
 
   updateTimer(seconds: number): void {
@@ -183,6 +184,7 @@ export class HudOverlay {
     this.retryBtn.removeEventListener('click', this.onRestartClick);
     this.nextStageBtn.removeEventListener('click', this.onNextStageClick);
     this.muteBtn.removeEventListener('click', this.onMuteClick);
+    this.stageLabelEl.removeEventListener('click', this.onStageLabelClick);
     for (const unsub of this.unsubs) unsub();
     this.unsubs.length = 0;
     this.root.innerHTML = '';
@@ -213,6 +215,10 @@ export class HudOverlay {
 
   private readonly onNextStageClick = (): void => {
     this.bus.emit('NEXT_STAGE_REQUESTED', {});
+  };
+
+  private readonly onStageLabelClick = (): void => {
+    this.bus.emit('STAGE_MENU_TOGGLED', {});
   };
 
   private readonly onMuteClick = (): void => {

@@ -8,6 +8,7 @@ import { gameConfig, PHYSICS_CONSTANTS } from './data/gameConfig';
 import { PhysicsWorld } from './physics/PhysicsWorld';
 import { AudioEngine } from './systems/AudioEngine';
 import { HudOverlay } from './ui/HudOverlay';
+import { StageSelectModal } from './ui/StageSelectModal';
 import { CameraRig } from './world/CameraRig';
 import { SceneManager } from './world/SceneManager';
 
@@ -26,6 +27,8 @@ async function bootstrap(): Promise<void> {
   const cameraRig = new CameraRig(bus, window.innerWidth, window.innerHeight);
   const input = new InputManager(bus);
   const hud = new HudOverlay(bus);
+  const hudRoot = document.getElementById('hud-root') ?? document.body;
+  const stageSelectModal = new StageSelectModal(hudRoot, bus, saveManager);
 
   const { brakeBtn, gasBtn } = hud.getPedalElements();
   input.bindPedals(brakeBtn, gasBtn);
@@ -74,8 +77,16 @@ async function bootstrap(): Promise<void> {
   });
 
   bus.on('STAGE_SELECT_REQUESTED', ({ stageIndex }) => {
+    stageSelectModal.close();
+    physics.setPaused(document.hidden);
     runner.loadStage(stageIndex);
     syncStageHud();
+  });
+
+  bus.on('STAGE_MENU_TOGGLED', () => {
+    if (stageSelectModal.isOpen()) stageSelectModal.close();
+    else stageSelectModal.open(runner.getStage().index);
+    physics.setPaused(document.hidden || stageSelectModal.isOpen());
   });
 
   bus.on('NEXT_STAGE_REQUESTED', () => {
@@ -89,7 +100,7 @@ async function bootstrap(): Promise<void> {
   });
 
   document.addEventListener('visibilitychange', () => {
-    physics.setPaused(document.hidden);
+    physics.setPaused(document.hidden || stageSelectModal.isOpen());
     audio.setHidden(document.hidden);
   });
 
@@ -97,6 +108,7 @@ async function bootstrap(): Promise<void> {
     'pagehide',
     () => {
       runner.dispose();
+      stageSelectModal.dispose();
       audio.dispose();
       hud.dispose();
       input.dispose();

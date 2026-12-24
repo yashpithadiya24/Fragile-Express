@@ -26,6 +26,7 @@ export interface EventMap {
   INPUT_CHANGED: { gas: boolean; brake: boolean; throttle: number };
   RESTART_REQUESTED: { immediate?: boolean };
   STAGE_SELECT_REQUESTED: { stageIndex: number };
+  STAGE_MENU_TOGGLED: Record<string, never>;
   NEXT_STAGE_REQUESTED: Record<string, never>;
   RUN_STARTED: { stageId: string; vehicleId: string };
   RUN_WIN: RunResult;
