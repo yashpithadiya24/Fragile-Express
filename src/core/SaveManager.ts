@@ -141,6 +141,29 @@ export class SaveManager {
     return total;
   }
 
+  spendCoins(amount: number): boolean {
+    if (!Number.isFinite(amount) || amount < 0) return false;
+    const cost = Math.floor(amount);
+    if (cost === 0) return true;
+    if (this.data.coins < cost) return false;
+    this.data.coins -= cost;
+    this.persist();
+    return true;
+  }
+
+  getHighestCompletedStageNumber(): number {
+    let maxCompleted = Math.max(0, this.data.highestUnlockedStage - 1);
+    for (const [id, rec] of Object.entries(this.data.stages)) {
+      if (rec.stars <= 0) continue;
+      const match = /^w(\d+)-s(\d+)$/.exec(id);
+      if (match) {
+        const num = (Number(match[1]) - 1) * 10 + Number(match[2]);
+        if (num > maxCompleted) maxCompleted = num;
+      }
+    }
+    return maxCompleted;
+  }
+
   recordStageWin(
     stageId: string,
     stageIndex: number,

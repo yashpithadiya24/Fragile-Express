@@ -1,3 +1,4 @@
+import type { VehicleId } from '../data/vehicleCatalog';
 import type { StageDefinition } from '../data/world1Stages';
 
 export type GamePhase = 'BOOT' | 'READY' | 'PLAY' | 'WIN' | 'FAIL' | 'GARAGE';
@@ -37,6 +38,9 @@ export interface EventMap {
   STAGE_SELECT_REQUESTED: { stageIndex: number };
   STAGE_MENU_TOGGLED: Record<string, never>;
   TRACK_MODAL_TOGGLED: { open?: boolean };
+  GARAGE_MODAL_TOGGLED: { open?: boolean };
+  VEHICLE_SELECTED: { vehicleId: VehicleId; paint?: number; stabilizerTier: number };
+  WORLD_STAGE_SELECTED: { world: number; stageIndex: number; stage: StageDefinition };
   CUSTOM_STAGE_SELECTED: CustomStageSelection;
   NEXT_STAGE_REQUESTED: Record<string, never>;
   RUN_STARTED: { stageId: string; vehicleId: string };
