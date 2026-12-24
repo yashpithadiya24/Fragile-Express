@@ -17,6 +17,7 @@ export interface SaveData {
   coins: number;
   stages: Record<string, StageSaveRecord>;
   unlockedVehicles: string[];
+  ghosts?: Record<string, string>;
 }
 
 export interface StageWinOutcome {
@@ -78,6 +79,13 @@ function sanitizeSave(raw: unknown): SaveData {
       }
     }
   }
+  if (obj.ghosts && typeof obj.ghosts === 'object') {
+    const ghosts: Record<string, string> = {};
+    for (const [id, val] of Object.entries(obj.ghosts)) {
+      if (typeof val === 'string' && val.length > 0) ghosts[id] = val;
+    }
+    if (Object.keys(ghosts).length > 0) base.ghosts = ghosts;
+  }
   return base;
 }
 
@@ -98,12 +106,31 @@ export class SaveManager {
     for (const [id, rec] of Object.entries(this.data.stages)) {
       stagesCopy[id] = { ...rec };
     }
-    return {
+    const copy: SaveData = {
       highestUnlockedStage: this.data.highestUnlockedStage,
       coins: this.data.coins,
       stages: stagesCopy,
       unlockedVehicles: [...this.data.unlockedVehicles],
     };
+    if (this.data.ghosts && Object.keys(this.data.ghosts).length > 0) {
+      copy.ghosts = { ...this.data.ghosts };
+    }
+    return copy;
+  }
+
+  saveGhost(stageId: string, encodedGhost: string): boolean {
+    if (!stageId || !encodedGhost) return false;
+    const prevGhosts = this.data.ghosts ? { ...this.data.ghosts } : undefined;
+    this.data.ghosts = { ...(this.data.ghosts ?? {}), [stageId]: encodedGhost };
+    if (!this.persist()) {
+      this.data.ghosts = prevGhosts;
+      return false;
+    }
+    return true;
+  }
+
+  getGhost(stageId: string): string | null {
+    return this.data.ghosts?.[stageId] ?? null;
   }
 
   getTotalStars(): number {
@@ -168,11 +195,12 @@ export class SaveManager {
     }
   }
 
-  private persist(): void {
+  private persist(): boolean {
     try {
       this.storage?.setItem(STORAGE_KEY, JSON.stringify(this.data));
+      return true;
     } catch {
-      // Ignore blocked storage in Safari private/iframe contexts.
+      return false;
     }
   }
 }
