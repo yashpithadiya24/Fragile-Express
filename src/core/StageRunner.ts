@@ -67,12 +67,16 @@ export class StageRunner {
   }
 
   loadStage(stageIndex: number): StageDefinition {
+    return this.loadCustomStage(getWorld1Stage(stageIndex));
+  }
+
+  loadCustomStage(stage: StageDefinition): StageDefinition {
     this.traps?.dispose();
     this.traps = null;
     this.track?.dispose();
     this.track = null;
 
-    this.stage = getWorld1Stage(stageIndex);
+    this.stage = stage;
     this.track = buildStage(this.stage, this.physics, this.scene);
     this.traps = new StageTrapsManager(this.stage, this.physics, this.bus, this.scene);
 
@@ -181,6 +185,7 @@ export class StageRunner {
   }
 
   getStage(): StageDefinition { return this.stage; }
+  getCurrentStage(): StageDefinition { return this.stage; }
   getVehicleId(): string { return this.vehicle.spec.id; }
   getVehicleX(): number { return this.vehicle.getPosition().x; }
   getRunElapsed(): number { return this.runElapsed; }

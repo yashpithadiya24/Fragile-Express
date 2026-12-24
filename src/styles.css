@@ -403,3 +403,29 @@ body {
 .stage-name { font-size: 0.75rem; font-weight: 700; line-height: 1.2; }
 .stage-stars { font-size: 0.85rem; color: var(--accent-yellow); letter-spacing: 1px; }
 .stage-sub { font-size: 0.7rem; opacity: 0.8; }
+
+.stage-modal-actions { display: flex; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+.track-modal-card { width: min(560px, 95vw); }
+.track-section {
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(248, 250, 252, 0.14);
+  border-radius: 12px;
+  padding: 12px;
+  margin-bottom: 10px;
+}
+.track-section-title { font-weight: 800; font-size: 0.85rem; color: var(--accent-cyan); margin-bottom: 6px; }
+.track-daily-meta { font-size: 0.82rem; margin-bottom: 8px; opacity: 0.92; }
+.track-btn-row, .track-export-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.track-input, .track-textarea {
+  flex: 1;
+  width: 100%;
+  background: rgba(15, 23, 42, 0.9);
+  color: #F8FAFC;
+  border: 1px solid rgba(248, 250, 252, 0.24);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  font-size: 0.78rem;
+}
+.track-textarea { resize: vertical; margin-bottom: 8px; }
+.track-error { color: #FCA5A5; font-size: 0.78rem; font-weight: 700; margin-bottom: 8px; }

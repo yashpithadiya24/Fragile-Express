@@ -1,6 +1,7 @@
 import type { EventBus } from '../core/EventBus';
 import type { SaveManager } from '../core/SaveManager';
 import { WORLD1_STAGES } from '../data/world1Stages';
+import { generateDailyTrack, getDailyChallengeNumber, getUtcDateKey } from '../systems/DailySeed';
 
 /**
  * World 1 stage-select overlay showing stars, coins, Fireworks Van unlock progress, and 10 stage tiles.
@@ -15,6 +16,8 @@ export class StageSelectModal {
   private readonly unlockFillEl: HTMLElement;
   private readonly gridEl: HTMLElement;
   private readonly closeBtn: HTMLButtonElement;
+  private readonly dailyBtn: HTMLButtonElement;
+  private readonly codesBtn: HTMLButtonElement;
   private activeStageIndex = 1;
   private disposed = false;
 
@@ -38,6 +41,10 @@ export class StageSelectModal {
           </div>
           <button type="button" class="hud-btn stage-close-btn" data-role="close-modal" aria-label="Close">✕</button>
         </div>
+        <div class="stage-modal-actions">
+          <button type="button" class="hud-next-btn" data-role="open-daily">📅 Daily #1</button>
+          <button type="button" class="hud-retry-btn" data-role="open-codes">🔗 Track Codes</button>
+        </div>
         <div class="unlock-bar">
           <div class="unlock-bar-label" data-role="unlock-label"></div>
           <div class="unlock-bar-track"><div class="unlock-bar-fill" data-role="unlock-fill"></div></div>
@@ -53,10 +60,14 @@ export class StageSelectModal {
     this.unlockFillEl = this.query('[data-role="unlock-fill"]');
     this.gridEl = this.query('[data-role="stage-grid"]');
     this.closeBtn = this.query<HTMLButtonElement>('[data-role="close-modal"]');
+    this.dailyBtn = this.query<HTMLButtonElement>('[data-role="open-daily"]');
+    this.codesBtn = this.query<HTMLButtonElement>('[data-role="open-codes"]');
 
     this.closeBtn.addEventListener('click', this.onCloseClick);
     this.overlay.addEventListener('click', this.onBackdropClick);
     this.gridEl.addEventListener('click', this.onGridClick);
+    this.dailyBtn.addEventListener('click', this.onDailyClick);
+    this.codesBtn.addEventListener('click', this.onCodesClick);
   }
 
   open(activeStageIndex: number): void {
@@ -81,11 +92,14 @@ export class StageSelectModal {
     this.closeBtn.removeEventListener('click', this.onCloseClick);
     this.overlay.removeEventListener('click', this.onBackdropClick);
     this.gridEl.removeEventListener('click', this.onGridClick);
+    this.dailyBtn.removeEventListener('click', this.onDailyClick);
+    this.codesBtn.removeEventListener('click', this.onCodesClick);
     this.overlay.remove();
   }
 
   private render(): void {
     const data = this.saveManager.getData();
+    this.dailyBtn.textContent = `📅 Daily #${getDailyChallengeNumber(getUtcDateKey())}`;
     const maxStars = WORLD1_STAGES.length * 3;
     this.starsEl.textContent = `${this.saveManager.getTotalStars()} / ${maxStars} ★`;
     this.coinsEl.textContent = `${data.coins} coins`;
@@ -128,6 +142,22 @@ export class StageSelectModal {
     if (event.target === this.overlay) {
       this.bus.emit('STAGE_MENU_TOGGLED', {});
     }
+  };
+
+  private readonly onCodesClick = (): void => {
+    this.close();
+    this.bus.emit('TRACK_MODAL_TOGGLED', { open: true });
+  };
+
+  private readonly onDailyClick = (): void => {
+    const bundle = generateDailyTrack();
+    this.close();
+    this.bus.emit('CUSTOM_STAGE_SELECTED', {
+      source: 'daily',
+      stage: bundle.stage,
+      code: bundle.code,
+      dailyDateKey: bundle.dateKey,
+    });
   };
 
   private readonly onGridClick = (event: MouseEvent): void => {

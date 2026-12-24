@@ -9,6 +9,12 @@ export interface InputState {
 const GAS_KEYS = new Set(['KeyD', 'ArrowRight']);
 const BRAKE_KEYS = new Set(['KeyA', 'ArrowLeft']);
 
+function isTextInputFocused(): boolean {
+  if (typeof document === 'undefined') return false;
+  const el = document.activeElement;
+  return el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement;
+}
+
 /**
  * Unified keyboard and multi-touch pointer pedal input manager.
  */
@@ -119,7 +125,7 @@ export class InputManager {
   }
 
   private readonly onKeyDown = (event: KeyboardEvent): void => {
-    if (this.disposed) {
+    if (this.disposed || isTextInputFocused()) {
       return;
     }
 
@@ -139,7 +145,7 @@ export class InputManager {
   };
 
   private readonly onKeyUp = (event: KeyboardEvent): void => {
-    if (this.disposed) {
+    if (this.disposed || isTextInputFocused()) {
       return;
     }
     if (this.keysHeld.delete(event.code)) {

@@ -1,4 +1,13 @@
+import type { StageDefinition } from '../data/world1Stages';
+
 export type GamePhase = 'BOOT' | 'READY' | 'PLAY' | 'WIN' | 'FAIL' | 'GARAGE';
+
+export interface CustomStageSelection {
+  source: 'daily' | 'code';
+  stage: StageDefinition;
+  code?: string;
+  dailyDateKey?: string;
+}
 
 export interface Vec3 {
   x: number;
@@ -27,6 +36,8 @@ export interface EventMap {
   RESTART_REQUESTED: { immediate?: boolean };
   STAGE_SELECT_REQUESTED: { stageIndex: number };
   STAGE_MENU_TOGGLED: Record<string, never>;
+  TRACK_MODAL_TOGGLED: { open?: boolean };
+  CUSTOM_STAGE_SELECTED: CustomStageSelection;
   NEXT_STAGE_REQUESTED: Record<string, never>;
   RUN_STARTED: { stageId: string; vehicleId: string };
   RUN_WIN: RunResult;
