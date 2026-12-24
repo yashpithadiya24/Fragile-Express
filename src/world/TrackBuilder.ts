@@ -1,4 +1,6 @@
+import type RAPIER from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
+import { WORLD1_STAGES, type RoadSegmentSpec, type StageDefinition } from '../data/world1Stages';
 import type { PhysicsWorld } from '../physics/PhysicsWorld';
 
 export interface Stage1Layout {
@@ -20,8 +22,15 @@ export interface Stage1Build {
   dispose: () => void;
 }
 
+export interface BuiltTrack {
+  stage: StageDefinition;
+  group: THREE.Group;
+  dispose: () => void;
+}
+
 function addTerrainBox(
   physics: PhysicsWorld,
+  bodies: RAPIER.RigidBody[],
   group: THREE.Group,
   x: number,
   y: number,
@@ -32,56 +41,56 @@ function addTerrainBox(
   topMat: THREE.Material,
   sideMat: THREE.Material,
 ): void {
-  physics.createStaticBox(x, y, width * 0.5, height * 0.5, depth * 0.5, angleZ, 0.9);
+  const { body } = physics.createStaticBox(
+    x,
+    y,
+    width * 0.5,
+    height * 0.5,
+    depth * 0.5,
+    angleZ,
+    0.9,
+  );
+  bodies.push(body);
 
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), sideMat);
   mesh.position.set(x, y, 0);
   mesh.rotation.z = angleZ;
+  mesh.castShadow = false;
   mesh.receiveShadow = true;
   group.add(mesh);
 
   const capHeight = 0.14;
   const cap = new THREE.Mesh(new THREE.BoxGeometry(width, capHeight, depth + 0.04), topMat);
   const offset = height * 0.5 - capHeight * 0.5;
-  cap.position.set(
-    x - Math.sin(angleZ) * offset,
-    y + Math.cos(angleZ) * offset,
-    0,
-  );
+  cap.position.set(x - Math.sin(angleZ) * offset, y + Math.cos(angleZ) * offset, 0);
   cap.rotation.z = angleZ;
+  cap.castShadow = false;
   cap.receiveShadow = true;
   group.add(cap);
 }
 
-function addRampSegment(
+function addRoadSegment(
   physics: PhysicsWorld,
+  bodies: RAPIER.RigidBody[],
   group: THREE.Group,
-  x1: number,
-  y1: number,
-  x2: number,
-  y2: number,
+  seg: RoadSegmentSpec,
   topMat: THREE.Material,
   sideMat: THREE.Material,
 ): void {
-  const dx = x2 - x1;
-  const dy = y2 - y1;
-  const length = Math.hypot(dx, dy) + 0.12;
+  const dx = seg.xEnd - seg.xStart;
+  const dy = seg.yEnd - seg.yStart;
+  const overlap = Math.abs(dy) > 0.001 ? 0.12 : 0.04;
+  const length = Math.hypot(dx, dy) + overlap;
   const angleZ = Math.atan2(dy, dx);
   const thickness = 2.0;
-  const midX = (x1 + x2) * 0.5;
-  const midY = (y1 + y2) * 0.5;
+  const midX = (seg.xStart + seg.xEnd) * 0.5;
+  const midY = (seg.yStart + seg.yEnd) * 0.5;
   const cx = midX + Math.sin(angleZ) * (thickness * 0.5);
   const cy = midY - Math.cos(angleZ) * (thickness * 0.5);
-
-  addTerrainBox(physics, group, cx, cy, length, thickness, 4.4, angleZ, topMat, sideMat);
+  addTerrainBox(physics, bodies, group, cx, cy, length, thickness, 4.4, angleZ, topMat, sideMat);
 }
 
-function addArch(
-  group: THREE.Group,
-  x: number,
-  groundY: number,
-  checkered: boolean,
-): void {
+function addArch(group: THREE.Group, x: number, groundY: number, checkered: boolean): void {
   const postMat = new THREE.MeshLambertMaterial({ color: '#1E293B' });
   for (const z of [-2.0, 2.0]) {
     const post = new THREE.Mesh(new THREE.BoxGeometry(0.28, 4.2, 0.28), postMat);
@@ -118,95 +127,121 @@ function addArch(
   }
 }
 
-function addCanyonScenery(group: THREE.Group): void {
+function getGroundYAt(segments: readonly RoadSegmentSpec[], x: number): number {
+  for (const seg of segments) {
+    if (x >= seg.xStart && x <= seg.xEnd) {
+      const t = (x - seg.xStart) / Math.max(0.001, seg.xEnd - seg.xStart);
+      return seg.yStart + (seg.yEnd - seg.yStart) * t;
+    }
+  }
+  return 0;
+}
+
+function addCanyonScenery(group: THREE.Group, stage: StageDefinition): void {
+  const span = Math.max(60, stage.finishX - stage.startX + 40);
+  const centerX = (stage.startX + stage.finishX) * 0.5;
   const river = new THREE.Mesh(
-    new THREE.PlaneGeometry(42, 18),
+    new THREE.PlaneGeometry(span, 20),
     new THREE.MeshLambertMaterial({ color: '#0EA5E9' }),
   );
   river.rotation.x = -Math.PI * 0.5;
-  river.position.set(40, -6.5, -2);
+  river.position.set(centerX, stage.fallY - 1.0, -2);
   group.add(river);
 
+  const count = Math.max(5, Math.ceil(span / 22));
   const mesaGeo = new THREE.BoxGeometry(1, 1, 1);
   const mesaMat = new THREE.MeshLambertMaterial({ color: '#FFFFFF' });
-  const specs: Array<[number, number, number, number, number, number, string]> = [
-    [4, -1.5, -22, 11, 8, 6, '#C26D3A'],
-    [22, -0.5, -28, 13, 11, 7, '#D97706'],
-    [42, -2.0, -34, 16, 9, 8, '#C26D3A'],
-    [64, -0.5, -26, 12, 12, 6, '#D97706'],
-    [86, -1.5, -24, 14, 9, 7, '#C26D3A'],
-  ];
-
-  const mesas = new THREE.InstancedMesh(mesaGeo, mesaMat, specs.length);
+  const mesas = new THREE.InstancedMesh(mesaGeo, mesaMat, count);
   const dummy = new THREE.Object3D();
   const mesaColor = new THREE.Color();
-  specs.forEach(([x, y, z, sx, sy, sz, color], i) => {
-    dummy.position.set(x, y, z);
-    dummy.scale.set(sx, sy, sz);
+
+  for (let i = 0; i < count; i += 1) {
+    const t = count === 1 ? 0.5 : i / (count - 1);
+    const mx = stage.startX - 4 + t * (stage.finishX - stage.startX + 12);
+    const my = -1.5 + (i % 2) * 1.0;
+    const mz = -22 - (i % 3) * 5;
+    dummy.position.set(mx, my, mz);
+    dummy.scale.set(11 + (i % 3) * 2.2, 8 + (i % 2) * 3.5, 6 + (i % 3));
     dummy.updateMatrix();
     mesas.setMatrixAt(i, dummy.matrix);
-    mesas.setColorAt(i, mesaColor.set(color));
-  });
-  mesas.instanceMatrix.needsUpdate = true;
-  if (mesas.instanceColor) {
-    mesas.instanceColor.needsUpdate = true;
+    mesas.setColorAt(i, mesaColor.set(i % 2 === 0 ? '#C26D3A' : '#D97706'));
   }
+
+  mesas.instanceMatrix.needsUpdate = true;
+  if (mesas.instanceColor) mesas.instanceColor.needsUpdate = true;
   group.add(mesas);
 }
 
 /**
- * Builds Stage 1 ("Sunlit Canyon") static terrain, ramp, canyon river, scenery, and arches.
+ * Builds any World 1 StageDefinition into Rapier static bodies and Three.js meshes.
  */
-export function buildStage1(physics: PhysicsWorld, scene: THREE.Scene): Stage1Build {
-  const layout: Stage1Layout = {
-    startX: 0,
-    startY: 0.9,
-    finishX: 90,
-    fallY: -5.5,
-    parTimeSeconds: 12.0,
-    bridgeStartX: 34,
-    bridgePlanks: 6,
-    bridgeY: 1.4,
-    springX: 58,
-    springY: 1.4,
-  };
-
+export function buildStage(
+  stage: StageDefinition,
+  physics: PhysicsWorld,
+  scene?: THREE.Scene,
+): BuiltTrack {
   const group = new THREE.Group();
+  const bodies: RAPIER.RigidBody[] = [];
   const sandTop = new THREE.MeshLambertMaterial({ color: '#F59E0B' });
   const canyonWall = new THREE.MeshLambertMaterial({ color: '#D97706' });
 
-  // 1. Starting flat runway (x: -6 .. 16, top y = 0)
-  addTerrainBox(physics, group, 5, -1.0, 22, 2.0, 4.4, 0, sandTop, canyonWall);
-  addArch(group, -2, 0, false);
+  for (const seg of stage.segments) {
+    addRoadSegment(physics, bodies, group, seg, sandTop, canyonWall);
+  }
 
-  // 2. Gentle warm-up ramp (x: 16 .. 24 -> y = 1.4) + landing deck (x: 24 .. 34)
-  addRampSegment(physics, group, 16, 0, 24, 1.4, sandTop, canyonWall);
-  addTerrainBox(physics, group, 29, 0.4, 10.1, 2.0, 4.4, 0, sandTop, canyonWall);
-
-  // 3. Mid-road section (x: 46 .. 73, top y = 1.4) containing Hidden Spring at x = 58
-  addTerrainBox(physics, group, 59.5, 0.4, 27.1, 2.0, 4.4, 0, sandTop, canyonWall);
-
-  // 4. Final gentle crest (x: 73 .. 82) + finish straight (x: 82 .. 98, top y = 1.4)
-  addRampSegment(physics, group, 73, 1.4, 77.5, 1.85, sandTop, canyonWall);
-  addRampSegment(physics, group, 77.5, 1.85, 82, 1.4, sandTop, canyonWall);
-  addTerrainBox(physics, group, 90, 0.4, 16.1, 2.0, 4.4, 0, sandTop, canyonWall);
-  addArch(group, layout.finishX, 1.4, true);
-
-  addCanyonScenery(group);
-  scene.add(group);
+  addArch(group, stage.startX, getGroundYAt(stage.segments, stage.startX), false);
+  addArch(group, stage.finishX, getGroundYAt(stage.segments, stage.finishX), true);
+  addCanyonScenery(group, stage);
+  scene?.add(group);
 
   const dispose = (): void => {
-    scene.remove(group);
+    scene?.remove(group);
+    for (const body of bodies) {
+      if (body.isValid()) {
+        physics.raw.removeRigidBody(body);
+      }
+    }
+    bodies.length = 0;
+
+    const disposedMats = new Set<THREE.Material>();
     group.traverse((obj) => {
       if (obj instanceof THREE.Mesh || obj instanceof THREE.InstancedMesh) {
         obj.geometry.dispose();
         const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
         for (const mat of mats) {
-          mat.dispose();
+          if (!disposedMats.has(mat)) {
+            disposedMats.add(mat);
+            mat.dispose();
+          }
         }
       }
     });
   };
 
-  return { layout, group, dispose };
+  return { stage, group, dispose };
+}
+
+/**
+ * Compatibility wrapper building Stage 1 with the legacy Stage1Layout contract.
+ */
+export function buildStage1(physics: PhysicsWorld, scene?: THREE.Scene): Stage1Build {
+  const s1 = WORLD1_STAGES[0];
+  const built = buildStage(s1, physics, scene);
+  const bridge = s1.bridges[0];
+  const spring = s1.springs[0];
+
+  const layout: Stage1Layout = {
+    startX: s1.startX,
+    startY: s1.startY,
+    finishX: s1.finishX,
+    fallY: s1.fallY,
+    parTimeSeconds: s1.parTimeSeconds,
+    bridgeStartX: bridge?.startX ?? 34,
+    bridgePlanks: bridge?.planks ?? 6,
+    bridgeY: bridge?.y ?? 1.4,
+    springX: spring?.x ?? 58,
+    springY: spring?.y ?? 1.4,
+  };
+
+  return { layout, group: built.group, dispose: built.dispose };
 }
