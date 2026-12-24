@@ -15,12 +15,18 @@ export interface RunResult {
   cargoTotal: number;
   stars: 0 | 1 | 2 | 3;
   reason?: string;
+  coinsEarned?: number;
+  stageIndex?: number;
+  hasNextStage?: boolean;
+  unlockedVehicleName?: string;
 }
 
 export interface EventMap {
   GAME_STATE_CHANGED: { prev: GamePhase; next: GamePhase };
   INPUT_CHANGED: { gas: boolean; brake: boolean; throttle: number };
   RESTART_REQUESTED: { immediate?: boolean };
+  STAGE_SELECT_REQUESTED: { stageIndex: number };
+  NEXT_STAGE_REQUESTED: Record<string, never>;
   RUN_STARTED: { stageId: string; vehicleId: string };
   RUN_WIN: RunResult;
   RUN_FAIL: RunResult;

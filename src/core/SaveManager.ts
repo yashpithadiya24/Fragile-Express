@@ -1,0 +1,178 @@
+import { getVehicleSpec } from '../data/gameConfig';
+import { WORLD1_STAGES } from '../data/world1Stages';
+
+export interface StorageLike {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem?(key: string): void;
+}
+
+export interface StageSaveRecord {
+  stars: number;
+  bestTime: number;
+}
+
+export interface SaveData {
+  highestUnlockedStage: number;
+  coins: number;
+  stages: Record<string, StageSaveRecord>;
+  unlockedVehicles: string[];
+}
+
+export interface StageWinOutcome {
+  coinsEarned: number;
+  unlockedVehicleName?: string;
+}
+
+const STORAGE_KEY = 'fragile_express_save_v1';
+const MAX_WORLD1_STAGE = WORLD1_STAGES.length;
+
+function createDefaultSave(): SaveData {
+  return {
+    highestUnlockedStage: 1,
+    coins: 0,
+    stages: {},
+    unlockedVehicles: ['tea_moped'],
+  };
+}
+
+function getDefaultStorage(): StorageLike | null {
+  try {
+    if (typeof globalThis !== 'undefined' && 'localStorage' in globalThis && globalThis.localStorage) {
+      return globalThis.localStorage;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+function sanitizeSave(raw: unknown): SaveData {
+  const base = createDefaultSave();
+  if (!raw || typeof raw !== 'object') return base;
+  const obj = raw as Partial<SaveData>;
+
+  if (typeof obj.highestUnlockedStage === 'number' && Number.isFinite(obj.highestUnlockedStage)) {
+    base.highestUnlockedStage = Math.max(1, Math.min(MAX_WORLD1_STAGE, Math.floor(obj.highestUnlockedStage)));
+  }
+  if (typeof obj.coins === 'number' && Number.isFinite(obj.coins) && obj.coins >= 0) {
+    base.coins = Math.floor(obj.coins);
+  }
+  if (Array.isArray(obj.unlockedVehicles)) {
+    const valid = obj.unlockedVehicles.filter((id): id is string => typeof id === 'string' && id.length > 0);
+    if (!valid.includes('tea_moped')) valid.unshift('tea_moped');
+    base.unlockedVehicles = [...new Set(valid)];
+  }
+  if (obj.stages && typeof obj.stages === 'object') {
+    for (const [id, rec] of Object.entries(obj.stages)) {
+      if (!rec || typeof rec !== 'object') continue;
+      const r = rec as Partial<StageSaveRecord>;
+      if (
+        typeof r.stars === 'number' && Number.isFinite(r.stars) &&
+        typeof r.bestTime === 'number' && Number.isFinite(r.bestTime)
+      ) {
+        base.stages[id] = {
+          stars: Math.max(0, Math.min(3, Math.floor(r.stars))),
+          bestTime: Math.max(0, r.bestTime),
+        };
+      }
+    }
+  }
+  return base;
+}
+
+/**
+ * Safe persistence manager for stage unlocks, best stars/times, coins, and vehicle unlocks.
+ */
+export class SaveManager {
+  private readonly storage: StorageLike | null;
+  private data: SaveData;
+
+  constructor(storage?: StorageLike | null) {
+    this.storage = storage === undefined ? getDefaultStorage() : storage;
+    this.data = this.load();
+  }
+
+  getData(): SaveData {
+    const stagesCopy: Record<string, StageSaveRecord> = {};
+    for (const [id, rec] of Object.entries(this.data.stages)) {
+      stagesCopy[id] = { ...rec };
+    }
+    return {
+      highestUnlockedStage: this.data.highestUnlockedStage,
+      coins: this.data.coins,
+      stages: stagesCopy,
+      unlockedVehicles: [...this.data.unlockedVehicles],
+    };
+  }
+
+  getTotalStars(): number {
+    let total = 0;
+    for (const rec of Object.values(this.data.stages)) {
+      total += rec.stars;
+    }
+    return total;
+  }
+
+  recordStageWin(
+    stageId: string,
+    stageIndex: number,
+    stars: number,
+    timeSeconds: number,
+    cargoRemaining: number,
+  ): StageWinOutcome {
+    const safeCargo = Math.max(0, Math.floor(cargoRemaining));
+    const safeStars = Math.max(0, Math.min(3, Math.floor(stars)));
+    const safeTime = Math.max(0, Number.isFinite(timeSeconds) ? timeSeconds : 0);
+    const coinsEarned = 50 + 25 * safeCargo + (safeStars === 3 ? 50 : 0);
+
+    const prev = this.data.stages[stageId];
+    this.data.stages[stageId] = {
+      stars: prev ? Math.max(prev.stars, safeStars) : safeStars,
+      bestTime: prev ? Math.min(prev.bestTime, safeTime) : safeTime,
+    };
+
+    this.data.coins += coinsEarned;
+    this.data.highestUnlockedStage = Math.min(
+      MAX_WORLD1_STAGE,
+      Math.max(this.data.highestUnlockedStage, Math.floor(stageIndex) + 1),
+    );
+
+    let unlockedVehicleName: string | undefined;
+    if (stageIndex >= 5 && !this.data.unlockedVehicles.includes('fireworks_van')) {
+      this.data.unlockedVehicles.push('fireworks_van');
+      unlockedVehicleName = getVehicleSpec('fireworks_van')?.name ?? 'Fireworks Van';
+    }
+
+    this.persist();
+    return { coinsEarned, unlockedVehicleName };
+  }
+
+  resetAll(): void {
+    this.data = createDefaultSave();
+    try {
+      this.storage?.removeItem?.(STORAGE_KEY);
+      this.storage?.setItem(STORAGE_KEY, JSON.stringify(this.data));
+    } catch {
+      // Ignore blocked storage in Safari private/iframe contexts.
+    }
+  }
+
+  private load(): SaveData {
+    try {
+      const raw = this.storage?.getItem(STORAGE_KEY);
+      if (!raw) return createDefaultSave();
+      return sanitizeSave(JSON.parse(raw));
+    } catch {
+      return createDefaultSave();
+    }
+  }
+
+  private persist(): void {
+    try {
+      this.storage?.setItem(STORAGE_KEY, JSON.stringify(this.data));
+    } catch {
+      // Ignore blocked storage in Safari private/iframe contexts.
+    }
+  }
+}

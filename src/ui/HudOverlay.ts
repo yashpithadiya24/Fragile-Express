@@ -16,6 +16,7 @@ export class HudOverlay {
   private readonly root: HTMLElement;
   private readonly timerEl: HTMLElement;
   private readonly heartsEl: HTMLElement;
+  private readonly stageLabelEl: HTMLElement;
   private readonly progressFillEl: HTMLElement;
   private readonly ghostDotEl: HTMLElement;
   private readonly muteBtn: HTMLButtonElement;
@@ -27,6 +28,7 @@ export class HudOverlay {
   private readonly modalStarsEl: HTMLElement;
   private readonly modalStatsEl: HTMLElement;
   private readonly retryBtn: HTMLButtonElement;
+  private readonly nextStageBtn: HTMLButtonElement;
   private readonly brakeBtn: HTMLButtonElement;
   private readonly gasBtn: HTMLButtonElement;
 
@@ -48,7 +50,7 @@ export class HudOverlay {
           <span class="hud-hearts" data-role="hearts" aria-label="Cargo remaining"></span>
         </div>
         <div class="hud-pill hud-stage">
-          <div class="hud-stage-label">W1-S1 • SUNLIT CANYON</div>
+          <div class="hud-stage-label" data-role="stage-label">W1-S1 • SUNLIT WARMUP</div>
           <div class="hud-progress-track">
             <div class="hud-progress-fill" data-role="progress-fill"></div>
             <div class="hud-ghost-dot" data-role="ghost-dot" title="Ghost"></div>
@@ -68,7 +70,10 @@ export class HudOverlay {
           <div class="hud-card-title" data-role="modal-title"></div>
           <div class="hud-stars" data-role="modal-stars"></div>
           <div class="hud-card-stats" data-role="modal-stats"></div>
-          <button type="button" class="hud-retry-btn" data-role="retry">Retry (R)</button>
+          <div class="hud-modal-actions">
+            <button type="button" class="hud-retry-btn" data-role="retry">Retry (R)</button>
+            <button type="button" class="hud-next-btn" data-role="next-stage" hidden>Next Stage →</button>
+          </div>
         </div>
       </div>
       <div class="hud-pedals">
@@ -79,6 +84,7 @@ export class HudOverlay {
 
     this.timerEl = this.query('[data-role="timer"]');
     this.heartsEl = this.query('[data-role="hearts"]');
+    this.stageLabelEl = this.query('[data-role="stage-label"]');
     this.progressFillEl = this.query('[data-role="progress-fill"]');
     this.ghostDotEl = this.query('[data-role="ghost-dot"]');
     this.restartBtn = this.query<HTMLButtonElement>('[data-role="restart"]');
@@ -90,6 +96,7 @@ export class HudOverlay {
     this.modalStarsEl = this.query('[data-role="modal-stars"]');
     this.modalStatsEl = this.query('[data-role="modal-stats"]');
     this.retryBtn = this.query<HTMLButtonElement>('[data-role="retry"]');
+    this.nextStageBtn = this.query<HTMLButtonElement>('[data-role="next-stage"]');
     this.brakeBtn = this.query<HTMLButtonElement>('[data-role="brake"]');
     this.gasBtn = this.query<HTMLButtonElement>('[data-role="gas"]');
 
@@ -97,6 +104,7 @@ export class HudOverlay {
     this.updateProgress(0);
     this.restartBtn.addEventListener('click', this.onRestartClick);
     this.retryBtn.addEventListener('click', this.onRestartClick);
+    this.nextStageBtn.addEventListener('click', this.onNextStageClick);
     this.muteBtn.addEventListener('click', this.onMuteClick);
 
     this.unsubs.push(
@@ -135,6 +143,10 @@ export class HudOverlay {
     return { brakeBtn: this.brakeBtn, gasBtn: this.gasBtn };
   }
 
+  setStageInfo(stageIndex: number, stageName: string): void {
+    this.stageLabelEl.textContent = `W1-S${stageIndex} • ${stageName.toUpperCase()}`;
+  }
+
   updateTimer(seconds: number): void {
     this.timerEl.textContent = formatTime(seconds);
   }
@@ -169,6 +181,7 @@ export class HudOverlay {
     }
     this.restartBtn.removeEventListener('click', this.onRestartClick);
     this.retryBtn.removeEventListener('click', this.onRestartClick);
+    this.nextStageBtn.removeEventListener('click', this.onNextStageClick);
     this.muteBtn.removeEventListener('click', this.onMuteClick);
     for (const unsub of this.unsubs) unsub();
     this.unsubs.length = 0;
@@ -186,12 +199,20 @@ export class HudOverlay {
         ? '<span class="star earned">★</span>'
         : '<span class="star empty">☆</span>',
     ).join('');
-    this.modalStatsEl.textContent = `Time: ${result.timeSeconds.toFixed(2)}s (Par ${result.parTimeSeconds.toFixed(2)}s) • Cargo: ${result.cargoRemaining}/${result.cargoTotal}`;
+    const baseStats = `Time: ${result.timeSeconds.toFixed(2)}s (Par ${result.parTimeSeconds.toFixed(2)}s) • Cargo: ${result.cargoRemaining}/${result.cargoTotal}`;
+    const reward = win && result.coinsEarned !== undefined ? ` • +${result.coinsEarned} coins` : '';
+    const unlock = win && result.unlockedVehicleName ? ` • Unlocked: ${result.unlockedVehicleName}!` : '';
+    this.modalStatsEl.textContent = `${baseStats}${reward}${unlock}`;
+    this.nextStageBtn.hidden = !(win && result.hasNextStage);
     this.modalEl.hidden = false;
   }
 
   private readonly onRestartClick = (): void => {
     this.bus.emit('RESTART_REQUESTED', { immediate: true });
+  };
+
+  private readonly onNextStageClick = (): void => {
+    this.bus.emit('NEXT_STAGE_REQUESTED', {});
   };
 
   private readonly onMuteClick = (): void => {
