@@ -8,6 +8,7 @@ import { PhysicsWorld } from './physics/PhysicsWorld';
 import { TrapController } from './physics/TrapController';
 import { VehicleRig } from './physics/VehicleRig';
 import { HudOverlay } from './ui/HudOverlay';
+import { AudioEngine } from './systems/AudioEngine';
 import { CameraRig } from './world/CameraRig';
 import { SceneManager } from './world/SceneManager';
 import { buildStage1 } from './world/TrackBuilder';
@@ -22,6 +23,7 @@ async function bootstrap(): Promise<void> {
 
   const bus = new EventBus();
   const gameState = new GameState(bus);
+  const audio = new AudioEngine(bus);
   const physics = await PhysicsWorld.create();
   const sceneManager = new SceneManager(canvas);
   const cameraRig = new CameraRig(bus, window.innerWidth, window.innerHeight);
@@ -141,7 +143,9 @@ async function bootstrap(): Promise<void> {
 
   document.addEventListener('visibilitychange', () => {
     physics.setPaused(document.hidden);
+    audio.setHidden(document.hidden);
   });
+  window.addEventListener('pagehide', () => audio.dispose(), { once: true });
 
   console.info(
     `[Fragile Express] Stage 1 ready (config v${gameConfig.version}, ${vehicle.spec.name})`,
@@ -154,11 +158,11 @@ async function bootstrap(): Promise<void> {
   const tick = (nowMs: number): void => {
     const rawDt = Math.max(0, (nowMs - lastTimeMs) / 1000);
     lastTimeMs = nowMs;
+    const { throttle } = input.getState();
 
     if (hitstopRemainingMs > 0) {
       hitstopRemainingMs = Math.max(0, hitstopRemainingMs - rawDt * 1000);
     } else if (gameState.is('READY') || gameState.is('PLAY')) {
-      const { throttle } = input.getState();
       const driveThrottle = gameState.is('PLAY') ? throttle : 0;
       const { clampedDt } = physics.step(rawDt, (fixedDt) => {
         vehicle.step(fixedDt, driveThrottle);
@@ -199,6 +203,8 @@ async function bootstrap(): Promise<void> {
     }
 
     syncVisuals();
+    const speedRatio = Math.min(1, Math.abs(vel.x) / Math.max(1, vehicle.spec.max_speed));
+    audio.updateEngine(speedRatio, throttle, gameState.is('PLAY') && !physics.paused);
     vfx.update(Math.min(rawDt, 0.05));
     const span = track.layout.finishX - track.layout.startX;
     hud.updateProgress((pos.x - track.layout.startX) / span);
