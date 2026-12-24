@@ -47,6 +47,7 @@ export interface EventMap {
   CAMERA_SHAKE: { trauma: number };
   HITSTOP_REQUEST: { durationMs: number };
   AUDIO_MUTE_TOGGLED: { muted: boolean };
+  GHOST_UPDATE: { progress: number; mode: 'pb' | 'par' | 'none'; active: boolean };
 }
 
 export type EventHandler<K extends keyof EventMap> = (payload: EventMap[K]) => void;

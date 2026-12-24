@@ -34,6 +34,7 @@ export class HudOverlay {
 
   private muted = false;
   private hasDriven = false;
+  private ghostProgress = 0;
   private toastTimeout: ReturnType<typeof setTimeout> | null = null;
   private readonly unsubs: Array<() => void> = [];
 
@@ -130,9 +131,15 @@ export class HudOverlay {
       this.bus.on('RUN_STARTED', () => {
         this.modalEl.hidden = true;
       }),
+      this.bus.on('GHOST_UPDATE', ({ progress, active }) => {
+        this.ghostProgress = active ? progress : 0;
+        this.ghostDotEl.hidden = !active;
+        this.ghostDotEl.style.left = `${(Math.max(0, Math.min(1, this.ghostProgress)) * 100).toFixed(1)}%`;
+      }),
       this.bus.on('GAME_STATE_CHANGED', ({ next }) => {
         if (next === 'READY') {
           this.modalEl.hidden = true;
+          this.ghostProgress = 0;
           this.updateTimer(0);
           this.updateProgress(0);
         }
@@ -152,7 +159,7 @@ export class HudOverlay {
     this.timerEl.textContent = formatTime(seconds);
   }
 
-  updateProgress(progress: number, ghostProgress = 0): void {
+  updateProgress(progress: number, ghostProgress = this.ghostProgress): void {
     const pct = Math.max(0, Math.min(1, progress)) * 100;
     const ghostPct = Math.max(0, Math.min(1, ghostProgress)) * 100;
     this.progressFillEl.style.width = `${pct.toFixed(1)}%`;

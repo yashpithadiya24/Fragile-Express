@@ -4,6 +4,7 @@ import { CargoStack } from '../physics/CargoStack';
 import type { PhysicsWorld } from '../physics/PhysicsWorld';
 import { StageTrapsManager } from '../physics/StageTrapsManager';
 import { VehicleRig } from '../physics/VehicleRig';
+import { GhostRaceController } from '../systems/GhostRaceController';
 import type { CameraRig } from '../world/CameraRig';
 import { buildStage, type BuiltTrack } from '../world/TrackBuilder';
 import { createTeaMopedVisuals, type TeaMopedVisuals } from '../world/VehicleMeshFactory';
@@ -26,6 +27,7 @@ export class StageRunner {
   private readonly cargo: CargoStack;
   private readonly visuals: TeaMopedVisuals;
   private readonly vfx: VFXManager;
+  private readonly ghostRace: GhostRaceController;
   private readonly unsubShattered: () => void;
 
   private stage: StageDefinition = getWorld1Stage(1);
@@ -53,6 +55,7 @@ export class StageRunner {
     this.cargo = new CargoStack(bus, this.vehicle.spec);
     this.visuals = createTeaMopedVisuals(this.vehicle.spec.cargo_slots);
     this.vfx = new VFXManager(bus, scene);
+    this.ghostRace = new GhostRaceController(scene, saveManager, bus);
     this.scene.add(this.visuals.root);
     this.scene.add(this.visuals.shadowMesh);
 
@@ -74,6 +77,13 @@ export class StageRunner {
     this.traps = new StageTrapsManager(this.stage, this.physics, this.bus, this.scene);
 
     this.resetEntities();
+    this.ghostRace.startStage(
+      this.stage.id,
+      this.stage.startX,
+      this.stage.finishX,
+      this.stage.startY + 1.1,
+      this.stage.parTimeSeconds,
+    );
     return this.stage;
   }
 
@@ -81,6 +91,7 @@ export class StageRunner {
     if (this.disposed) return;
     this.traps?.reset();
     this.resetEntities();
+    this.ghostRace.restartRun();
   }
 
   stepFixed(dt: number, throttle: number): void {
@@ -108,7 +119,10 @@ export class StageRunner {
     if (!this.gameState.is('PLAY')) return;
 
     this.runElapsed += dt;
+    const pose = { x: pos.x, y: pos.y, pitch: this.vehicle.getPitch() };
+    this.ghostRace.update(dt, this.runElapsed, pose);
     if (pos.x >= this.stage.finishX && this.gameState.transition('WIN')) {
+      this.ghostRace.onRunWin(this.runElapsed, this.cargo.getRemaining(), pose);
       const stars = computeStarRating(
         this.cargo.getRemaining(),
         this.cargo.getTotal(),
@@ -192,6 +206,7 @@ export class StageRunner {
     this.track?.dispose();
     this.vehicle.dispose();
     this.vfx.dispose();
+    this.ghostRace.dispose();
     this.scene.remove(this.visuals.root);
     this.scene.remove(this.visuals.shadowMesh);
     this.visuals.dispose();
