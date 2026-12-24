@@ -148,7 +148,7 @@ describe('worldRegistry and Worlds 2 & 3', () => {
       });
     }
 
-    expect(await loadWorldStages(4)).toEqual([]);
+    expect(await loadWorldStages(-1)).toEqual([]);
     expect(await loadWorldStages(0)).toEqual([]);
     expect(await loadWorldStages(99)).toEqual([]);
   });

@@ -95,12 +95,26 @@ export async function loadWorldStages(worldNumber: number): Promise<StageDefinit
   } else if (worldNumber === 3) {
     const mod = await import('./worlds/world3Harbor');
     loaded = mod.WORLD3_STAGES;
+  } else if (worldNumber === 4) {
+    const mod = await import('./worlds/world4Construction');
+    loaded = mod.WORLD4_STAGES;
+  } else if (worldNumber === 5) {
+    const mod = await import('./worlds/world5Glacier');
+    loaded = mod.WORLD5_STAGES;
   } else {
-    // Worlds 4-6 will be wired in P4-T2.
-    return [];
+    const mod = await import('./worlds/world6Volcano');
+    loaded = mod.WORLD6_STAGES;
   }
 
   const stages = [...loaded];
   stageCache.set(worldNumber, stages);
   return stages;
+}
+
+/**
+ * Lazy-loads and concatenates all 60 stages across Worlds 1-6 in order.
+ */
+export async function loadAllWorlds(): Promise<StageDefinition[]> {
+  const worlds = await Promise.all([1, 2, 3, 4, 5, 6].map((n) => loadWorldStages(n)));
+  return worlds.flat();
 }
