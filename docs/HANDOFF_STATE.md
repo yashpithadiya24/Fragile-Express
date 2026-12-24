@@ -1,8 +1,8 @@
 # Fragile Express — Engineering Handoff State
 
-**Last Updated:** 2026-12-24
-**Completed Phases:** Phase 0 (Blueprint), Phase 1 (Core 3D Engine & Physics), Phase 2 (World 1 Vertical Slice)
-**Next Phase & Ticket:** **Phase 3 — `P3-T1`** (Ghost Racing, Daily Seeded Delivery & `FE1-` Track Codes)
+**Last Updated:** 2026-12-25
+**Completed Phases:** Phase 0 (Blueprint), Phase 1 (Core 3D Engine & Physics), Phase 2 (World 1 Vertical Slice), Phase 3 (Ghost Racing, Daily Seeded Delivery & `FE1-` Track Codes)
+**Next Phase & Ticket:** **Phase 4 — `P4-T1`** (Worlds 2–6 / Stages 11–60, Remaining 8 Traps, 8 Vehicles & 3D Garage)
 
 ---
 
@@ -19,20 +19,26 @@
   - `P2-T3`: `WindAndSeesawTraps.ts` (Crosswind Gust `torque_force: 2.6` + animated wind ribbons; Dynamic Seesaw `±0.28 rad` kinematic plank), `StageTrapsManager.ts` (multi-bridge/spring/wind/seesaw orchestration).
   - `P2-T4`: `SaveManager.ts` (`try/catch` `localStorage` `'fragile_express_save_v1'`, coin formula `50 + 25×cargo + 50 Gold`, Stage 5 `fireworks_van` unlock), `StageRunner.ts` (stage lifecycle + `windTorque` -> `CargoStack`), Win modal `Next Stage →` flow, slimmed `main.ts`.
   - `P2-T5`: `StageSelectModal.ts` (World 1 10-stage grid, stars/coins, Fireworks Van Stage 5 unlock bar), clickable stage pill (`STAGE_MENU_TOGGLED`), auto-pause on modal open, 10-stage zero-leak verification suite.
+- **Phase 3 (5/5 + Polish):**
+  - `P3-T1`: `GhostRecorder.ts` (12.5Hz quantized `Int16Array` delta binary recording, Base64 codec, interpolated playback sampler, 1500-frame cap) + `SaveManager.saveGhost()` / `getGhost()`.
+  - `P3-T2`: `GhostVisual.ts` (translucent Cyan `#22D3EE` silhouette + additive `EdgesGeometry` rim accents) + `GhostRaceController.ts` (PB priority, Par Ghost fallback, faster-only PB overwrite, `GHOST_UPDATE` HUD dot sync).
+  - `P3-T3`: `TrackCodec.ts` (`FE1-` URL-safe Base64 codec + strict zero-dependency validator matching `schemas/track_code_v1.schema.json`) + `TrackStageAdapter.ts` (`TRACK_UNITS_PER_METER = 25`, bidirectional `TrackCodeV1` <-> `StageDefinition`).
+  - `P3-T4`: `DailySeed.ts` (UTC `YYYY-MM-DD` FNV-1a + Mulberry32 deterministic track generator + spoiler-free emoji summary) + `DailyProgressStore.ts` (3 ranked attempts/day, unlimited Practice Mode, UTC consecutive-day win streaks).
+  - `P3-T5` + `P3-T5b`: `TrackCodeModal.ts` (Daily Delivery, `FE1-` export/import UI), `StageSelectModal` quick buttons, `InputManager` text-input focus guard, `StageRunner.loadCustomStage()`, inline SVG favicon in `index.html`, and Phase 3 Gate Rapier zero-leak integration tests.
 
 ---
 
 ## 2. Verified Build, Test & Line-Count Metrics
 - **`npm run typecheck`:** Exit `0` (strict TypeScript)
-- **`npm test`:** **`42/42` passed** across 10 test suites (`2.33s`, `singleFork: true`)
-- **`npm run build`:** **`~903 kB` gzipped total** (`index.html` `0.39 kB`, `index.css` `1.98 kB`, `index.js` `20.36 kB`, `three` `119.05 kB`, `rapier` `761.10 kB`) — well under `< 8 MB` initial boot cap.
-- **Source Tree & Line Counts (ALL strictly `< 250` lines):**
-  - `src/main.ts` (154)
-  - `src/core/EventBus.ts` (153)
+- **`npm test`:** **`64/64` passed** across 15 test suites (`singleFork: true`)
+- **`npm run build`:** **`~913 kB` gzipped total** (`index.html` `0.59 kB`, `index.css` `2.17 kB`, `index.js` `28.93 kB`, `three` `120.51 kB`, `rapier` `761.10 kB`) — well under `< 8 MB` initial boot cap.
+- **Source Tree & Line Counts (ALL 30 `.ts` files strictly `< 250` lines):**
+  - `src/main.ts` (208)
+  - `src/core/EventBus.ts` (165)
   - `src/core/GameState.ts` (70)
-  - `src/core/InputManager.ts` (193)
-  - `src/core/SaveManager.ts` (178)
-  - `src/core/StageRunner.ts` (224)
+  - `src/core/InputManager.ts` (199)
+  - `src/core/SaveManager.ts` (206)
+  - `src/core/StageRunner.ts` (244 — **FROZEN**)
   - `src/data/gameConfig.ts` (75)
   - `src/data/world1Stages.ts` (178)
   - `src/physics/CargoStack.ts` (148)
@@ -42,9 +48,17 @@
   - `src/physics/VehicleRig.ts` (231 — **FROZEN**)
   - `src/physics/WindAndSeesawTraps.ts` (239 — **FROZEN**)
   - `src/systems/AudioEngine.ts` (249 — **FROZEN**)
-  - `src/ui/HudOverlay.ts` (236 — **NEAR CAP, avoid adding lines**)
-  - `src/ui/StageSelectModal.ts` (149)
+  - `src/systems/DailyProgressStore.ts` (193)
+  - `src/systems/DailySeed.ts` (188)
+  - `src/systems/GhostRaceController.ts` (169)
+  - `src/systems/GhostRecorder.ts` (235 — **FROZEN**)
+  - `src/systems/TrackCodec.ts` (189)
+  - `src/systems/TrackStageAdapter.ts` (162)
+  - `src/ui/HudOverlay.ts` (243 — **FROZEN**)
+  - `src/ui/StageSelectModal.ts` (179)
+  - `src/ui/TrackCodeModal.ts` (206)
   - `src/world/CameraRig.ts` (154)
+  - `src/world/GhostVisual.ts` (87)
   - `src/world/SceneManager.ts` (89)
   - `src/world/TrackBuilder.ts` (247 — **FROZEN**)
   - `src/world/VehicleMeshFactory.ts` (209)
@@ -53,15 +67,14 @@
 ---
 
 ## 3. Hard Constraints & Known Risks
-- **Local Hardware Constraint:** Developer is on a **4 GB RAM laptop (~1 GB free)**. Never install Playwright, Puppeteer, Chromium, Blender, or Draco/KTX2 native binaries locally. Keep Vitest `singleFork: true`. Use procedural Three.js geometry for Phases 1–3; offload heavy compression/browser QA to GitHub Codespaces in Phases 4–6.
-- **Frozen Near-250 Files:** `AudioEngine.ts` (249), `TrackBuilder.ts` (247), `StageTrapsManager.ts` (241), `TrapController.ts` (241), `WindAndSeesawTraps.ts` (239), `HudOverlay.ts` (236), `VehicleRig.ts` (231), `PhysicsWorld.ts` (230). Put all Phase 3 features into new modular files (`src/systems/GhostRecorder.ts`, `src/world/GhostVisual.ts`, `src/systems/TrackCodec.ts`, `src/systems/DailySeed.ts`, `src/ui/TrackCodeModal.ts`).
+- **Local Hardware Constraint:** Developer is on a **4 GB RAM laptop (~1 GB free)**. Never install Playwright, Puppeteer, Chromium, Blender, or Draco/KTX2 native binaries locally. Keep Vitest `singleFork: true`. Use procedural Three.js geometry and dynamic `import()` code splitting for Phase 4 world data so initial boot stays `< 8 MB`.
+- **Frozen Near-250 Files:** `AudioEngine.ts` (249), `TrackBuilder.ts` (247), `StageRunner.ts` (244), `HudOverlay.ts` (243), `StageTrapsManager.ts` (241), `TrapController.ts` (241), `WindAndSeesawTraps.ts` (239), `GhostRecorder.ts` (235), `VehicleRig.ts` (231), `PhysicsWorld.ts` (230). Put all Phase 4 trap/biome/vehicle/garage systems into new modular files (`src/physics/traps/*`, `src/data/world2Stages.ts`..`world6Stages.ts`, `src/ui/GarageModal.ts`, etc.).
 - **Active Bugs / Tech Debt:** None. `TrapController.ts` can optionally be retired later once `stage1Integration.test.ts` migrates to `StageTrapsManager`.
 
 ---
 
-## 4. Phase 3 Scope (Next Up)
-1. `P3-T1`: `GhostRecorder.ts` (12.5Hz quantized `Int16Array` delta binary recording/playback + `SaveManager` ghost persistence).
-2. `P3-T2`: Cyan Ghost 3D Fresnel/translucent silhouette (`GhostVisual.ts`) + live HUD cyan ghost dot sync + Par Ghost fallback.
-3. `P3-T3`: `TrackCodec.ts` (`FE1-` URL-safe Base64 encode/decode + strict `track_code_v1.schema.json` validator) + round-trip tests.
-4. `P3-T4`: `DailySeed.ts` (Mulberry32 UTC `YYYY-MM-DD` deterministic generator + 3 ranked attempts + spoiler-free emoji summary copy).
-5. `P3-T5`: `TrackCodeModal.ts` (Import/Export/Daily Seed UI) + Phase 3 Gate playtest & integration tests.
+## 4. Phase 4 Scope (Next Up)
+1. **Lazy-Loaded Worlds 2–6 (Stages 11–60):** Dynamic `import()` chunks per biome (`rooftop`, `harbor`, `construction`, `glacier`, `volcano`) with biome palette/lighting/scenery adapters and zero Rapier/Three.js leaks on stage switches.
+2. **Modular Trap Registry (`src/physics/traps/*`):** Implement the remaining 8 traps from `schemas/vehicles_and_traps.json` (`ac_updraft`, `fake_finish`, `conveyor`, `glass_panel`, `wrecking_ball`, `ice_patch`, `falling_icicle`, `lava_geyser`) without touching frozen `StageTrapsManager.ts` / `TrapController.ts`.
+3. **8 Vehicles & Signature Physics Traits:** Drive all 8 vehicles (`tea_moped` through `crown_limo`) from `schemas/vehicles_and_traps.json`, including procedural meshes and per-vehicle physics/cargo traits (`crate_boost_on_loss`, `slosh_impact_damping`, `wind_gyro_resist`, `coin_bonus_35pct`, `soft_landing_bounce`, `musical_impact_chords`, `endgame_gold_trail`).
+4. **3D Garage (`GarageModal.ts`):** Interactive vehicle selector/turntable, coin unlock purchases, stage-gated unlocks, and active vehicle persistence in `SaveManager`.
