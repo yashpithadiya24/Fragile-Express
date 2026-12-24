@@ -1,3 +1,4 @@
+import type { TrackBiome } from '../systems/TrackCodec';
 export interface RoadSegmentSpec {
   xStart: number;
   xEnd: number;
@@ -34,21 +35,29 @@ export interface SeesawTrapSpec {
   length: number;
 }
 
+export type ExtendedTrapType = 'ac_updraft' | 'fake_finish' | 'conveyor' | 'glass_panel' | 'wrecking_ball' | 'ice_patch' | 'falling_icicle' | 'lava_geyser';
+export interface ExtendedTrapConfig {
+  type: ExtendedTrapType; x: number; width?: number; force?: number;
+  beltSpeed?: number; periodSec?: number; tellDelaySec?: number; frictionMult?: number; maxTouches?: number;
+}
+
 export interface StageDefinition {
   id: string;
   index: number;
-  world: 1;
+  world: number;
   name: string;
   startX: number;
   startY: number;
   finishX: number;
   fallY: number;
   parTimeSeconds: number;
+  biome?: TrackBiome;
   segments: RoadSegmentSpec[];
   bridges: BridgeTrapSpec[];
   springs: SpringTrapSpec[];
   winds: WindTrapSpec[];
   seesaws: SeesawTrapSpec[];
+  extendedTraps?: ExtendedTrapConfig[];
 }
 
 const seg = (xStart: number, xEnd: number, yStart: number, yEnd = yStart): RoadSegmentSpec => ({
