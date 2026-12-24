@@ -2,6 +2,7 @@ import './styles.css';
 import { EventBus, type RunResult } from './core/EventBus';
 import { GameState } from './core/GameState';
 import { InputManager } from './core/InputManager';
+import { Phase4RuntimeBridge } from './core/Phase4RuntimeBridge';
 import { SaveManager } from './core/SaveManager';
 import { StageRunner } from './core/StageRunner';
 import { gameConfig, PHYSICS_CONSTANTS } from './data/gameConfig';
@@ -37,6 +38,7 @@ async function bootstrap(): Promise<void> {
   input.bindPedals(brakeBtn, gasBtn);
 
   const runner = new StageRunner(bus, gameState, physics, sceneManager.scene, cameraRig, saveManager);
+  let phase4Bridge!: Phase4RuntimeBridge;
 
   let hitstopRemainingMs = 0;
   let restartTimer: ReturnType<typeof setTimeout> | null = null;
@@ -46,8 +48,24 @@ async function bootstrap(): Promise<void> {
   let lastDailySummary: string | null = null;
 
   const syncPause = (): void => {
-    physics.setPaused(document.hidden || stageSelectModal.isOpen() || trackCodeModal.isOpen());
+    physics.setPaused(
+      document.hidden || stageSelectModal.isOpen() || trackCodeModal.isOpen() || phase4Bridge.isGarageOpen(),
+    );
   };
+
+  phase4Bridge = new Phase4RuntimeBridge({
+    scene: sceneManager.scene,
+    eventBus: bus,
+    saveManager,
+    stageRunner: runner,
+    onPauseChange: (paused) => {
+      if (paused) {
+        stageSelectModal.close();
+        trackCodeModal.close();
+      }
+      syncPause();
+    },
+  });
 
   const syncStageHud = (): void => {
     const stage = runner.getCurrentStage();
@@ -111,7 +129,18 @@ async function bootstrap(): Promise<void> {
     activeDailyContext = null;
     stageSelectModal.close();
     syncPause();
-    runner.loadStage(stageIndex);
+    if (runner.getCurrentStage().index !== stageIndex) {
+      runner.loadStage(stageIndex);
+    }
+    phase4Bridge.syncStage(runner.getCurrentStage());
+    syncStageHud();
+  });
+
+  bus.on('WORLD_STAGE_SELECTED', () => {
+    activeCustomCode = undefined;
+    activeDailyContext = null;
+    stageSelectModal.close();
+    syncPause();
     syncStageHud();
   });
 
@@ -147,6 +176,7 @@ async function bootstrap(): Promise<void> {
     activeCustomCode = undefined;
     activeDailyContext = null;
     runner.loadStage(runner.getCurrentStage().index + 1);
+    phase4Bridge.syncStage(runner.getCurrentStage());
     syncStageHud();
   });
 
@@ -163,6 +193,7 @@ async function bootstrap(): Promise<void> {
   window.addEventListener(
     'pagehide',
     () => {
+      phase4Bridge.dispose();
       runner.dispose();
       trackCodeModal.dispose();
       stageSelectModal.dispose();
@@ -177,6 +208,7 @@ async function bootstrap(): Promise<void> {
   );
 
   runner.loadStage(1);
+  phase4Bridge.syncStage(runner.getCurrentStage());
   syncStageHud();
   console.info(`[Fragile Express] Ready (config v${gameConfig.version}, stage ${runner.getCurrentStage().id})`);
 
@@ -191,6 +223,9 @@ async function bootstrap(): Promise<void> {
       const { clampedDt } = physics.step(rawDt, (fixedDt) => {
         runner.stepFixed(fixedDt, throttle);
       });
+      if (!physics.paused) {
+        phase4Bridge.update(Math.min(rawDt, 0.05), { x: runner.getVehicleX(), y: runner.getCurrentStage().startY }, true);
+      }
       if (gameState.is('PLAY') && clampedDt > 0) hud.updateTimer(runner.getRunElapsed());
     }
 
