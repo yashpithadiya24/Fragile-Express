@@ -1,5 +1,25 @@
 import * as THREE from 'three';
 
+export type GhostSkin = 'cyan' | 'diamond';
+
+const GHOST_SKIN_PALETTES: Record<
+  GhostSkin,
+  { fillColor: number; fillOpacity: number; edgeColor: number; edgeOpacity: number }
+> = {
+  cyan: {
+    fillColor: 0x22d3ee,
+    fillOpacity: 0.42,
+    edgeColor: 0x67e8f9,
+    edgeOpacity: 0.75,
+  },
+  diamond: {
+    fillColor: 0xe0f2fe,
+    fillOpacity: 0.52,
+    edgeColor: 0xffffff,
+    edgeOpacity: 0.92,
+  },
+};
+
 function addGhostPart(
   parent: THREE.Group,
   geometry: THREE.BufferGeometry,
@@ -28,20 +48,22 @@ export class GhostVisual {
   private readonly root = new THREE.Group();
   private readonly fillMat: THREE.MeshBasicMaterial;
   private readonly edgeMat: THREE.LineBasicMaterial;
+  private skin: GhostSkin = 'cyan';
   private disposed = false;
 
   constructor(scene: THREE.Scene) {
     this.scene = scene;
+    const palette = GHOST_SKIN_PALETTES.cyan;
     this.fillMat = new THREE.MeshBasicMaterial({
-      color: 0x22d3ee,
+      color: palette.fillColor,
       transparent: true,
-      opacity: 0.42,
+      opacity: palette.fillOpacity,
       depthWrite: false,
     });
     this.edgeMat = new THREE.LineBasicMaterial({
-      color: 0x67e8f9,
+      color: palette.edgeColor,
       transparent: true,
-      opacity: 0.75,
+      opacity: palette.edgeOpacity,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
@@ -61,6 +83,20 @@ export class GhostVisual {
     if (this.disposed) return;
     this.root.position.set(x, y, -0.05);
     this.root.rotation.z = pitch;
+  }
+
+  setSkin(skin: GhostSkin): void {
+    if (this.disposed) return;
+    this.skin = skin === 'diamond' ? 'diamond' : 'cyan';
+    const palette = GHOST_SKIN_PALETTES[this.skin];
+    this.fillMat.color.setHex(palette.fillColor);
+    this.fillMat.opacity = palette.fillOpacity;
+    this.edgeMat.color.setHex(palette.edgeColor);
+    this.edgeMat.opacity = palette.edgeOpacity;
+  }
+
+  getSkin(): GhostSkin {
+    return this.skin;
   }
 
   setVisible(visible: boolean): void {
