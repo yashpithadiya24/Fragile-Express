@@ -35,10 +35,10 @@ export class SceneManager {
     const height = canvas.clientHeight || window.innerHeight || 720;
     this.renderer.setSize(width, height, false);
 
-    this.hemiLight = new THREE.HemisphereLight(0xbae6fd, 0xd97706, 0.85);
+    this.hemiLight = new THREE.HemisphereLight(0xbae6fd, 0xd97706, 0.78);
     this.scene.add(this.hemiLight);
 
-    this.sunLight = new THREE.DirectionalLight(0xfffbeb, 1.35);
+    this.sunLight = new THREE.DirectionalLight(0xfffbeb, 1.4);
     this.sunLight.castShadow = true;
     this.sunLight.shadow.mapSize.set(1024, 1024);
     this.sunLight.shadow.camera.near = 1;
@@ -48,7 +48,7 @@ export class SceneManager {
     this.sunLight.shadow.camera.top = 18;
     this.sunLight.shadow.camera.bottom = -14;
     this.sunLight.shadow.bias = -0.0005;
-    this.sunLight.shadow.normalBias = 0.04;
+    this.sunLight.shadow.normalBias = 0.05;
 
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
@@ -73,7 +73,7 @@ export class SceneManager {
   }
 
   updateSunTarget(x: number): void {
-    this.sunLight.position.set(x + 16, 26, 18);
+    this.sunLight.position.set(x + 14, 28, 16);
     this.sunLight.target.position.set(x, 0, 0);
     this.sunLight.target.updateMatrixWorld();
   }

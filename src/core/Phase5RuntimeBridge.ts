@@ -10,6 +10,7 @@ import { SettingsModal } from '../ui/SettingsModal';
 import { TrackCreatorModal } from '../ui/TrackCreatorModal';
 import type { GhostSkin } from '../world/GhostVisual';
 import { HighContrastTellManager } from '../world/HighContrastTellManager';
+import { WorldVisualEnhancer } from '../world/WorldVisualEnhancer';
 import type { EventBus, Vec3 } from './EventBus';
 
 export interface SaveStarsLookup {
@@ -52,6 +53,7 @@ export class Phase5RuntimeBridge {
   private readonly trackCreatorModel = new TrackCreatorModel(true);
   private readonly perfGuard: PerfGuard;
   private readonly comicPopup: ComicPopupOverlay;
+  private readonly worldVisualEnhancer: WorldVisualEnhancer | null = null;
   private readonly settingsModal: SettingsModal | null = null;
   private readonly trackCreatorModal: TrackCreatorModal | null = null;
   private readonly unsubs: Array<() => void> = [];
@@ -66,6 +68,9 @@ export class Phase5RuntimeBridge {
       onDprChange: (dpr) => this.deps.sceneManager?.setPixelRatio(dpr),
     });
     this.comicPopup = new ComicPopupOverlay(deps.mountParent);
+    if (deps.sceneManager) {
+      this.worldVisualEnhancer = new WorldVisualEnhancer(deps.sceneManager.scene);
+    }
 
     const hasDom = Boolean(deps.mountParent) || typeof document !== 'undefined';
     if (hasDom) {
@@ -136,6 +141,7 @@ export class Phase5RuntimeBridge {
   getTrackCreatorModel(): TrackCreatorModel { return this.trackCreatorModel; }
   getMasterySnapshot(): MasterySnapshot { return { ...this.mastery }; }
   getComicPopup(): ComicPopupOverlay { return this.comicPopup; }
+  getWorldVisualEnhancer(): WorldVisualEnhancer | null { return this.worldVisualEnhancer; }
 
   resolveStageForPlay(stage: StageDefinition): StageDefinition {
     return this.settingsStore.getAll().mirrorMode && this.mastery.mirrorModeUnlocked
@@ -152,8 +158,9 @@ export class Phase5RuntimeBridge {
     return stage;
   }
 
-  onStageSynced(): void {
+  onStageSynced(stage?: StageDefinition): void {
     if (this.disposed || !this.deps.sceneManager) return;
+    if (stage) this.worldVisualEnhancer?.syncStage(stage);
     if (this.highContrast.isEnabled()) this.highContrast.applyToScene(this.deps.sceneManager.scene);
   }
 
@@ -180,9 +187,12 @@ export class Phase5RuntimeBridge {
     return this.getMasterySnapshot();
   }
 
-  sampleFrame(rawDtMs: number): void {
+  sampleFrame(rawDtMs: number, cameraX = 0): void {
     if (this.disposed) return;
     this.perfGuard.sampleFrame(rawDtMs, this.deps.sceneManager?.getDrawCalls() ?? 0);
+    if (Number.isFinite(rawDtMs) && rawDtMs > 0) {
+      this.worldVisualEnhancer?.update(Math.min(rawDtMs / 1000, 0.05), cameraX);
+    }
   }
 
   dispose(): void {
@@ -192,6 +202,7 @@ export class Phase5RuntimeBridge {
     this.comicPopup.dispose();
     this.settingsModal?.dispose();
     this.trackCreatorModal?.dispose();
+    this.worldVisualEnhancer?.dispose();
     this.highContrast.dispose(this.deps.sceneManager?.scene);
     this.syncBodyPedalsClass(false);
   }

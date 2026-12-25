@@ -108,7 +108,7 @@ export class Phase4RuntimeBridge {
       stage.extendedTraps ?? [],
       0,
     );
-    this.phase5Bridge.onStageSynced();
+    this.phase5Bridge.onStageSynced(stage);
   }
 
   /**
@@ -116,7 +116,7 @@ export class Phase4RuntimeBridge {
    */
   update(dt: number, vehiclePos: { x: number; y: number }, isGrounded: boolean): ExtendedTrapEffect | null {
     if (this.disposed) return null;
-    this.phase5Bridge.sampleFrame(dt * 1000);
+    this.phase5Bridge.sampleFrame(dt * 1000, vehiclePos.x);
     if (!this.activeExtendedTraps) return null;
     return this.activeExtendedTraps.update(dt, vehiclePos, isGrounded);
   }
