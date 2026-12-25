@@ -1,7 +1,7 @@
 import type * as THREE from 'three';
 import type { EventBus } from '../core/EventBus';
 import type { SaveManager } from '../core/SaveManager';
-import { GhostVisual } from '../world/GhostVisual';
+import { GhostVisual, type GhostSkin } from '../world/GhostVisual';
 import {
   decodeGhost,
   encodeGhost,
@@ -152,6 +152,10 @@ export class GhostRaceController {
 
   setVisible(visible: boolean): void {
     this.visual.setVisible(visible);
+  }
+
+  setGhostSkin(skin: GhostSkin): void {
+    if (!this.disposed) this.visual.setSkin(skin);
   }
 
   getMode(): 'pb' | 'par' | 'none' {

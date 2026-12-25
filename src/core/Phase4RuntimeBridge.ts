@@ -6,7 +6,9 @@ import { GarageStore } from '../systems/GarageStore';
 import { getVehicleTraitModifiers, type VehicleRuntimeModifiers } from '../systems/VehicleTraitEngine';
 import { GarageModal } from '../ui/GarageModal';
 import { applyBiomeTheme } from '../world/BiomeThemes';
+import type { GhostSkin } from '../world/GhostVisual';
 import type { EventBus } from './EventBus';
+import { Phase5RuntimeBridge } from './Phase5RuntimeBridge';
 import type { SaveManager } from './SaveManager';
 import type { StageRunner } from './StageRunner';
 
@@ -16,6 +18,9 @@ export interface Phase4BridgeDeps {
   saveManager: SaveManager;
   stageRunner: StageRunner;
   onPauseChange: (paused: boolean) => void;
+  sceneManager?: { scene: THREE.Scene; setPixelRatio: (dpr: number) => void; getDrawCalls: () => number };
+  cameraRig?: { setShakeScale: (scale: number) => void };
+  ghostController?: { setGhostSkin: (skin: GhostSkin) => void };
 }
 
 /**
@@ -24,6 +29,7 @@ export interface Phase4BridgeDeps {
 export class Phase4RuntimeBridge {
   readonly garageStore: GarageStore;
   readonly garageModal: GarageModal;
+  private readonly phase5Bridge: Phase5RuntimeBridge;
 
   private readonly deps: Phase4BridgeDeps;
   private readonly unsubs: Array<() => void> = [];
@@ -39,6 +45,15 @@ export class Phase4RuntimeBridge {
     this.garageModal = new GarageModal(deps.eventBus, deps.saveManager, this.garageStore);
     this.activeVehicleId = this.garageStore.getSelectedVehicleId();
     this.activeModifiers = getVehicleTraitModifiers(getVehicleSpec(this.activeVehicleId));
+    this.phase5Bridge = new Phase5RuntimeBridge({
+      bus: deps.eventBus, saveManager: deps.saveManager, cameraRig: deps.cameraRig,
+      sceneManager: deps.sceneManager ?? { scene: deps.scene, setPixelRatio: () => {}, getDrawCalls: () => 0 },
+      ghostController: deps.ghostController,
+      onLoadCustomStage: (stage) => deps.eventBus.emit('CUSTOM_STAGE_SELECTED', {
+        source: 'code', stage, code: this.phase5Bridge.getTrackCreatorModel().exportCode(),
+      }),
+      onAudioMuteChange: (muted) => deps.eventBus.emit('AUDIO_MUTE_TOGGLED', { muted }),
+    });
 
     this.unsubs.push(
       deps.eventBus.on('GARAGE_MODAL_TOGGLED', ({ open }) => {
@@ -54,9 +69,12 @@ export class Phase4RuntimeBridge {
       }),
       deps.eventBus.on('WORLD_STAGE_SELECTED', ({ stage }) => {
         if (this.disposed) return;
-        this.deps.stageRunner.loadCustomStage(stage);
-        this.syncStage(stage);
+        const resolved = this.phase5Bridge.resolveStageForPlay(stage);
+        this.deps.stageRunner.loadCustomStage(resolved);
+        this.syncStage(resolved);
       }),
+      deps.eventBus.on('SETTINGS_MODAL_TOGGLED', ({ open }) => { if (!this.disposed) this.deps.onPauseChange(open); }),
+      deps.eventBus.on('TRACK_CREATOR_TOGGLED', ({ open }) => { if (!this.disposed) this.deps.onPauseChange(open); }),
       deps.eventBus.on('CUSTOM_STAGE_SELECTED', ({ stage }) => {
         if (this.disposed) return;
         this.syncStage(stage);
@@ -87,14 +105,21 @@ export class Phase4RuntimeBridge {
       stage.extendedTraps ?? [],
       0,
     );
+    this.phase5Bridge.onStageSynced();
   }
 
   /**
    * Steps extended traps for the current frame/tick and returns accumulated effects.
    */
   update(dt: number, vehiclePos: { x: number; y: number }, isGrounded: boolean): ExtendedTrapEffect | null {
-    if (this.disposed || !this.activeExtendedTraps) return null;
+    if (this.disposed) return null;
+    this.phase5Bridge.sampleFrame(dt * 1000);
+    if (!this.activeExtendedTraps) return null;
     return this.activeExtendedTraps.update(dt, vehiclePos, isGrounded);
+  }
+
+  getPhase5Bridge(): Phase5RuntimeBridge {
+    return this.phase5Bridge;
   }
 
   getActiveStage(): StageDefinition | null {
@@ -121,6 +146,7 @@ export class Phase4RuntimeBridge {
     }
     this.activeExtendedTraps?.dispose();
     this.activeExtendedTraps = null;
+    this.phase5Bridge.dispose();
     this.garageModal.dispose();
   }
 }

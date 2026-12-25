@@ -14,6 +14,7 @@ export class SceneManager {
 
   private readonly hemiLight: THREE.HemisphereLight;
   private readonly sunLight: THREE.DirectionalLight;
+  private maxPixelRatio = 2;
 
   constructor(canvas: HTMLCanvasElement) {
     this.scene = new THREE.Scene();
@@ -57,8 +58,18 @@ export class SceneManager {
   resize(width: number, height: number): void {
     const safeWidth = Math.max(1, Math.floor(width));
     const safeHeight = Math.max(1, Math.floor(height));
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.maxPixelRatio));
     this.renderer.setSize(safeWidth, safeHeight, false);
+  }
+
+  setPixelRatio(dpr: number): void {
+    if (!Number.isFinite(dpr)) return;
+    this.maxPixelRatio = Math.max(0.75, Math.min(2, dpr));
+    this.renderer.setPixelRatio(this.maxPixelRatio);
+  }
+
+  getDrawCalls(): number {
+    return this.renderer.info.render.calls;
   }
 
   updateSunTarget(x: number): void {

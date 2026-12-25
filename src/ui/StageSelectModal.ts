@@ -3,6 +3,7 @@ import type { SaveManager } from '../core/SaveManager';
 import { WORLD1_STAGES, type StageDefinition } from '../data/world1Stages';
 import { getWorldMeta, loadWorldStages, WORLD_CATALOG } from '../data/worldRegistry';
 import { generateDailyTrack, getDailyChallengeNumber, getUtcDateKey } from '../systems/DailySeed';
+import { evaluateMastery } from '../systems/MasteryTracker';
 
 const WORLD_TAB_LABELS: Record<number, string> = {
   1: 'W1 Canyon',
@@ -23,14 +24,15 @@ export class StageSelectModal {
   private readonly titleEl: HTMLElement;
   private readonly starsEl: HTMLElement;
   private readonly coinsEl: HTMLElement;
+  private readonly masteryEl: HTMLElement;
   private readonly worldTabsEl: HTMLElement;
   private readonly unlockLabelEl: HTMLElement;
   private readonly unlockFillEl: HTMLElement;
   private readonly gridEl: HTMLElement;
   private readonly closeBtn: HTMLButtonElement;
   private readonly garageBtn: HTMLButtonElement;
+  private readonly actionsEl: HTMLElement;
   private readonly dailyBtn: HTMLButtonElement;
-  private readonly codesBtn: HTMLButtonElement;
   private activeStageIndex = 1;
   private activeWorld = 1;
   private activeStages: readonly StageDefinition[] = WORLD1_STAGES;
@@ -49,7 +51,7 @@ export class StageSelectModal {
         <div class="stage-modal-header">
           <div>
             <div class="stage-modal-title" data-role="world-title">WORLD 1 — SUNLIT CANYON</div>
-            <div class="stage-modal-meta"><span data-role="total-stars">0 / 30 ★</span><span data-role="total-coins">0 coins</span></div>
+            <div class="stage-modal-meta"><span data-role="total-stars">0 / 30 ★</span><span data-role="total-coins">0 coins</span><span data-role="mastery-summary"></span></div>
           </div>
           <div class="hud-actions">
             <button type="button" class="hud-retry-btn" data-role="open-garage">🔧 Garage</button>
@@ -57,9 +59,11 @@ export class StageSelectModal {
           </div>
         </div>
         <div class="world-tabs" data-role="world-tabs"></div>
-        <div class="stage-modal-actions">
+        <div class="stage-modal-actions" data-role="modal-actions">
           <button type="button" class="hud-next-btn" data-role="open-daily">📅 Daily #1</button>
           <button type="button" class="hud-retry-btn" data-role="open-codes">🔗 Track Codes</button>
+          <button type="button" class="hud-retry-btn" data-role="open-creator">🛠️ Creator</button>
+          <button type="button" class="hud-retry-btn" data-role="open-settings">⚙️ Settings</button>
         </div>
         <div class="unlock-bar">
           <div class="unlock-bar-label" data-role="unlock-label"></div>
@@ -73,22 +77,22 @@ export class StageSelectModal {
     this.titleEl = this.query('[data-role="world-title"]');
     this.starsEl = this.query('[data-role="total-stars"]');
     this.coinsEl = this.query('[data-role="total-coins"]');
+    this.masteryEl = this.query('[data-role="mastery-summary"]');
     this.worldTabsEl = this.query('[data-role="world-tabs"]');
     this.unlockLabelEl = this.query('[data-role="unlock-label"]');
     this.unlockFillEl = this.query('[data-role="unlock-fill"]');
     this.gridEl = this.query('[data-role="stage-grid"]');
     this.closeBtn = this.query<HTMLButtonElement>('[data-role="close-modal"]');
     this.garageBtn = this.query<HTMLButtonElement>('[data-role="open-garage"]');
+    this.actionsEl = this.query('[data-role="modal-actions"]');
     this.dailyBtn = this.query<HTMLButtonElement>('[data-role="open-daily"]');
-    this.codesBtn = this.query<HTMLButtonElement>('[data-role="open-codes"]');
 
     this.closeBtn.addEventListener('click', this.onCloseClick);
     this.garageBtn.addEventListener('click', this.onGarageClick);
     this.overlay.addEventListener('click', this.onBackdropClick);
     this.worldTabsEl.addEventListener('click', this.onWorldTabClick);
     this.gridEl.addEventListener('click', this.onGridClick);
-    this.dailyBtn.addEventListener('click', this.onDailyClick);
-    this.codesBtn.addEventListener('click', this.onCodesClick);
+    this.actionsEl.addEventListener('click', this.onActionClick);
   }
 
   open(activeStageIndex: number): void {
@@ -122,8 +126,7 @@ export class StageSelectModal {
     this.overlay.removeEventListener('click', this.onBackdropClick);
     this.worldTabsEl.removeEventListener('click', this.onWorldTabClick);
     this.gridEl.removeEventListener('click', this.onGridClick);
-    this.dailyBtn.removeEventListener('click', this.onDailyClick);
-    this.codesBtn.removeEventListener('click', this.onCodesClick);
+    this.actionsEl.removeEventListener('click', this.onActionClick);
     this.overlay.remove();
   }
 
@@ -143,6 +146,8 @@ export class StageSelectModal {
     this.dailyBtn.textContent = `📅 Daily #${getDailyChallengeNumber(getUtcDateKey())}`;
     this.starsEl.textContent = `${this.saveManager.getTotalStars()} / ${this.activeStages.length * 3 || 30} ★`;
     this.coinsEl.textContent = `${data.coins} coins`;
+    const mastery = evaluateMastery((id) => data.stages[id]?.stars ?? 0);
+    this.masteryEl.textContent = `👑 ${mastery.crownedWorldCount}/6${mastery.hasGrandCrown ? ' ✨' : ''}`;
 
     this.worldTabsEl.innerHTML = WORLD_CATALOG.map((w) => {
       const cls = w.worldNumber === this.activeWorld ? 'world-tab active' : 'world-tab';
@@ -191,12 +196,16 @@ export class StageSelectModal {
     if (Number.isInteger(worldNum)) void this.selectWorld(worldNum);
   };
 
-  private readonly onCodesClick = (): void => { this.close(); this.bus.emit('TRACK_MODAL_TOGGLED', { open: true }); };
-
-  private readonly onDailyClick = (): void => {
-    const bundle = generateDailyTrack();
-    this.close();
-    this.bus.emit('CUSTOM_STAGE_SELECTED', { source: 'daily', stage: bundle.stage, code: bundle.code, dailyDateKey: bundle.dateKey });
+  private readonly onActionClick = (e: MouseEvent): void => {
+    const role = (e.target instanceof Element) ? e.target.closest<HTMLButtonElement>('[data-role]')?.dataset.role : undefined;
+    if (role === 'open-codes') { this.close(); this.bus.emit('TRACK_MODAL_TOGGLED', { open: true }); }
+    else if (role === 'open-creator') { this.close(); this.bus.emit('TRACK_CREATOR_TOGGLED', { open: true }); }
+    else if (role === 'open-settings') { this.close(); this.bus.emit('SETTINGS_MODAL_TOGGLED', { open: true }); }
+    else if (role === 'open-daily') {
+      const bundle = generateDailyTrack();
+      this.close();
+      this.bus.emit('CUSTOM_STAGE_SELECTED', { source: 'daily', stage: bundle.stage, code: bundle.code, dailyDateKey: bundle.dateKey });
+    }
   };
 
   private readonly onGridClick = (e: MouseEvent): void => {
