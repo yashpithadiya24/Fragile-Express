@@ -67,6 +67,8 @@ export interface EventMap {
   SETTINGS_CHANGED: { settings: GameSettingsSnapshot; changedKey: keyof GameSettingsSnapshot | 'all' };
   SETTINGS_MODAL_TOGGLED: { open: boolean };
   TRACK_CREATOR_TOGGLED: { open: boolean };
+  CLOSE_CALL: { peakRatio: number };
+  VEHICLE_LANDED: { intensity: number; worldPos?: Vec3 };
 }
 
 export type EventHandler<K extends keyof EventMap> = (payload: EventMap[K]) => void;

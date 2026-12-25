@@ -18,6 +18,11 @@ const WHIP_DAMPING = 1.6;
 const IMPACT_THRESHOLD = 11.5;
 const LANDING_SHOCK_GAIN = 0.75;
 const MAX_ANGLE_RAD = 1.35;
+const VISUAL_LEAN_MULT = 1.12;
+const CLOSE_CALL_PEAK = 0.78;
+const CLOSE_CALL_RECOVER = 0.38;
+const CLOSE_CALL_COOLDOWN_S = 3.0;
+const LANDING_EVENT_MIN = 2.5;
 
 /**
  * Pure articulated spring-damper solver for the fragile cargo stack.
@@ -27,10 +32,13 @@ export class CargoStack {
   private readonly spec: VehicleSpec;
   private readonly total: number;
   private readonly angles: number[];
+  private readonly visualAngles: number[];
   private readonly angVels: number[];
 
   private remaining: number;
   private invulnTimer = 0;
+  private peakDangerRatio = 0;
+  private closeCallCooldown = 0;
 
   constructor(bus: EventBus, spec: VehicleSpec) {
     this.bus = bus;
@@ -38,6 +46,7 @@ export class CargoStack {
     this.total = Math.max(1, spec.cargo_slots);
     this.remaining = this.total;
     this.angles = new Array<number>(this.total).fill(0);
+    this.visualAngles = new Array<number>(this.total).fill(0);
     this.angVels = new Array<number>(this.total).fill(0);
   }
 
@@ -50,7 +59,14 @@ export class CargoStack {
   }
 
   getAngles(): readonly number[] {
-    return this.angles;
+    return this.visualAngles;
+  }
+
+  getDangerRatio(): number {
+    if (this.remaining <= 0) return 1;
+    const topAngle = this.angles[this.remaining - 1] ?? 0;
+    const limit = Math.max(0.001, this.spec.cargo_tilt_limit_rad);
+    return Math.max(0, Math.min(1, Math.abs(topAngle) / limit));
   }
 
   isInvulnerable(): boolean {
@@ -60,7 +76,10 @@ export class CargoStack {
   reset(): void {
     this.remaining = this.total;
     this.invulnTimer = 0;
+    this.peakDangerRatio = 0;
+    this.closeCallCooldown = 0;
     this.angles.fill(0);
+    this.visualAngles.fill(0);
     this.angVels.fill(0);
   }
 
@@ -72,9 +91,19 @@ export class CargoStack {
     if (this.invulnTimer > 0) {
       this.invulnTimer = Math.max(0, this.invulnTimer - dt);
     }
+    if (this.closeCallCooldown > 0) {
+      this.closeCallCooldown = Math.max(0, this.closeCallCooldown - dt);
+    }
 
     if (this.remaining <= 0) {
       return;
+    }
+
+    if (input.landingImpact > LANDING_EVENT_MIN) {
+      this.bus.emit('VEHICLE_LANDED', {
+        intensity: input.landingImpact,
+        worldPos: { ...input.worldPos },
+      });
     }
 
     const windTorque = input.windTorque ?? 0;
@@ -112,10 +141,16 @@ export class CargoStack {
 
       this.angVels[i] = nextVel;
       this.angles[i] = nextAngle;
+      this.visualAngles[i] = nextAngle * VISUAL_LEAN_MULT;
     }
 
     const topIndex = activeCount - 1;
     const topAngle = this.angles[topIndex];
+    const dangerRatio = this.getDangerRatio();
+    if (dangerRatio > this.peakDangerRatio) {
+      this.peakDangerRatio = dangerRatio;
+    }
+
     const impactHit = input.landingImpact > IMPACT_THRESHOLD;
     const tiltHit = Math.abs(topAngle) > this.spec.cargo_tilt_limit_rad;
 
@@ -123,9 +158,11 @@ export class CargoStack {
       const reason: 'tilt' | 'impact' = impactHit ? 'impact' : 'tilt';
       this.remaining -= 1;
       this.invulnTimer = PHYSICS_CONSTANTS.cargo_invuln_s;
+      this.peakDangerRatio = 0;
 
       for (let i = 0; i < this.total; i += 1) {
         this.angles[i] *= 0.45;
+        this.visualAngles[i] = this.angles[i] * VISUAL_LEAN_MULT;
         this.angVels[i] *= 0.45;
       }
 
@@ -143,6 +180,15 @@ export class CargoStack {
       if (this.remaining === 0) {
         this.bus.emit('CARGO_SHATTERED', { worldPos: { ...input.worldPos } });
       }
+      return;
+    }
+
+    if (this.peakDangerRatio > CLOSE_CALL_PEAK && dangerRatio < CLOSE_CALL_RECOVER) {
+      if (this.closeCallCooldown <= 0) {
+        this.bus.emit('CLOSE_CALL', { peakRatio: this.peakDangerRatio });
+        this.closeCallCooldown = CLOSE_CALL_COOLDOWN_S;
+      }
+      this.peakDangerRatio = 0;
     }
   }
 }

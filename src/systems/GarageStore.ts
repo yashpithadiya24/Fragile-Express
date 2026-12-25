@@ -9,6 +9,8 @@ import {
   type VehicleSpec,
 } from '../data/vehicleCatalog';
 
+export type VehicleAccessState = 'owned' | 'purchasable' | 'stage_locked';
+
 export interface GarageState {
   selectedVehicleId: VehicleId;
   unlockedIds: VehicleId[];
@@ -89,6 +91,27 @@ export class GarageStore {
     if (id === 'tea_moped' || this.state.unlockedIds.includes(id)) return true;
     const spec = getVehicleSpec(id);
     return spec.coinCost === 0 && highestCompletedStage >= spec.unlockStage;
+  }
+
+  isStageUnlocked(id: VehicleId, highestCompletedStage: number): boolean {
+    return id === 'tea_moped' || highestCompletedStage >= getVehicleSpec(id).unlockStage;
+  }
+
+  getAccessState(id: VehicleId, highestCompletedStage: number): VehicleAccessState {
+    if (this.isUnlocked(id, highestCompletedStage)) return 'owned';
+    return this.isStageUnlocked(id, highestCompletedStage) ? 'purchasable' : 'stage_locked';
+  }
+
+  syncStageUnlocks(highestCompletedStage: number): boolean {
+    let changed = false;
+    for (const spec of VEHICLE_CATALOG) {
+      if (spec.coinCost === 0 && highestCompletedStage >= spec.unlockStage && !this.state.unlockedIds.includes(spec.id)) {
+        this.state.unlockedIds.push(spec.id);
+        changed = true;
+      }
+    }
+    if (changed) this.persist();
+    return changed;
   }
 
   selectVehicle(id: VehicleId, highestCompletedStage: number): boolean {

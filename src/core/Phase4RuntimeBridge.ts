@@ -88,6 +88,9 @@ export class Phase4RuntimeBridge {
         if (this.disposed) return;
         this.activeExtendedTraps?.reset();
       }),
+      deps.eventBus.on('RUN_WIN', () => {
+        if (!this.disposed) this.garageModal.refresh();
+      }),
     );
   }
 

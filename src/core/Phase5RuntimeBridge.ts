@@ -5,11 +5,12 @@ import { createMirroredStage } from '../systems/MirrorMode';
 import { PerfGuard } from '../systems/PerfGuard';
 import { SettingsStore, type GameSettings } from '../systems/SettingsStore';
 import { TrackCreatorModel } from '../systems/TrackCreatorModel';
+import { ComicPopupOverlay } from '../ui/ComicPopupOverlay';
 import { SettingsModal } from '../ui/SettingsModal';
 import { TrackCreatorModal } from '../ui/TrackCreatorModal';
 import type { GhostSkin } from '../world/GhostVisual';
 import { HighContrastTellManager } from '../world/HighContrastTellManager';
-import type { EventBus } from './EventBus';
+import type { EventBus, Vec3 } from './EventBus';
 
 export interface SaveStarsLookup {
   getStageStars?: (stageId: string) => number;
@@ -31,6 +32,10 @@ export interface Phase5BridgeDeps {
   cameraRig?: { setShakeScale: (scale: number) => void };
   sceneManager?: { scene: THREE.Scene; setPixelRatio: (dpr: number) => void; getDrawCalls: () => number };
   ghostController?: { setGhostSkin: (skin: GhostSkin) => void };
+  vfx?: {
+    spawnDustPuff: (x: number, y: number, z: number, dirX?: number) => void;
+    spawnLandingBurst: (x: number, y: number, z: number, intensity?: number) => void;
+  };
   onLoadCustomStage?: (stage: StageDefinition) => void;
   onAudioMuteChange?: (muted: boolean) => void;
   storage?: Pick<Storage, 'getItem' | 'setItem'> | null;
@@ -46,6 +51,7 @@ export class Phase5RuntimeBridge {
   private readonly highContrast = new HighContrastTellManager();
   private readonly trackCreatorModel = new TrackCreatorModel(true);
   private readonly perfGuard: PerfGuard;
+  private readonly comicPopup: ComicPopupOverlay;
   private readonly settingsModal: SettingsModal | null = null;
   private readonly trackCreatorModal: TrackCreatorModal | null = null;
   private readonly unsubs: Array<() => void> = [];
@@ -59,6 +65,7 @@ export class Phase5RuntimeBridge {
       initialDpr: typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1,
       onDprChange: (dpr) => this.deps.sceneManager?.setPixelRatio(dpr),
     });
+    this.comicPopup = new ComicPopupOverlay(deps.mountParent);
 
     const hasDom = Boolean(deps.mountParent) || typeof document !== 'undefined';
     if (hasDom) {
@@ -80,6 +87,24 @@ export class Phase5RuntimeBridge {
       }),
       deps.bus.on('RUN_WIN', () => {
         if (!this.disposed) this.refreshMastery();
+      }),
+      deps.bus.on('TRAP_TRIGGERED', ({ trapType, worldPos }: { trapType: string; worldPos: Vec3 }) => {
+        if (this.disposed) return;
+        if (trapType === 'spring' || trapType === 'fake_finish') {
+          this.comicPopup.show('BOING!!', 'boing');
+          this.deps.vfx?.spawnDustPuff(worldPos.x, worldPos.y, worldPos.z, -1);
+        }
+      }),
+      deps.bus.on('CARGO_HIT', () => {
+        if (!this.disposed) this.comicPopup.show('CRASH!', 'crash');
+      }),
+      deps.bus.on('CLOSE_CALL', () => {
+        if (!this.disposed) this.comicPopup.show('CLOSE CALL!', 'close_call');
+      }),
+      deps.bus.on('VEHICLE_LANDED', ({ intensity, worldPos }) => {
+        if (!this.disposed && worldPos) {
+          this.deps.vfx?.spawnLandingBurst(worldPos.x, worldPos.y, worldPos.z, intensity);
+        }
       }),
       deps.bus.on('WORLD_STAGE_SELECTED', () => this.onStageSynced()),
       deps.bus.on('CUSTOM_STAGE_SELECTED', () => this.onStageSynced()),
@@ -110,6 +135,7 @@ export class Phase5RuntimeBridge {
   getPerfGuard(): PerfGuard { return this.perfGuard; }
   getTrackCreatorModel(): TrackCreatorModel { return this.trackCreatorModel; }
   getMasterySnapshot(): MasterySnapshot { return { ...this.mastery }; }
+  getComicPopup(): ComicPopupOverlay { return this.comicPopup; }
 
   resolveStageForPlay(stage: StageDefinition): StageDefinition {
     return this.settingsStore.getAll().mirrorMode && this.mastery.mirrorModeUnlocked
@@ -163,6 +189,7 @@ export class Phase5RuntimeBridge {
     if (this.disposed) return;
     this.disposed = true;
     while (this.unsubs.length > 0) this.unsubs.pop()?.();
+    this.comicPopup.dispose();
     this.settingsModal?.dispose();
     this.trackCreatorModal?.dispose();
     this.highContrast.dispose(this.deps.sceneManager?.scene);
@@ -173,6 +200,7 @@ export class Phase5RuntimeBridge {
     this.deps.cameraRig?.setShakeScale(this.settingsStore.getShakeScale());
     this.highContrast.setEnabled(settings.highContrastTells, this.deps.sceneManager?.scene);
     this.deps.onAudioMuteChange?.(settings.audioMuted);
+    this.comicPopup.setReducedMotion(settings.reducedShake);
     this.syncBodyPedalsClass(settings.hidePedalsOnKeyboard);
   }
 

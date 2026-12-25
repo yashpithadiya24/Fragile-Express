@@ -1,5 +1,11 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { getVehicleSpec, type VehicleSpec } from '../data/gameConfig';
+import {
+  AIR_PITCH_RESPONSE_MULT,
+  computeLandingImpact,
+  computeWheelieTorque,
+  SUSPENSION_BOUNCE_TUNE,
+} from './DrivingFeelConfig';
 import type { PhysicsWorld } from './PhysicsWorld';
 
 export interface VehicleTelemetry {
@@ -121,8 +127,8 @@ export class VehicleRig {
     const cos = Math.cos(pitch);
     const sin = Math.sin(pitch);
     const mass = this.body.mass();
-    const stiffness = mass * 50;
-    const damping = mass * 8.2;
+    const stiffness = mass * 50 * SUSPENSION_BOUNCE_TUNE.stiffnessMult;
+    const damping = mass * 8.2 * SUSPENSION_BOUNCE_TUNE.dampingMult;
     const wheelOffsets = [-this.halfWheelbase, this.halfWheelbase];
 
     let hitCount = 0;
@@ -157,7 +163,7 @@ export class VehicleRig {
     }
 
     this.grounded = hitCount > 0;
-    this.landingImpact = !this.wasGrounded && this.grounded ? Math.max(0, -vel.y) : 0;
+    this.landingImpact = computeLandingImpact(!this.wasGrounded, this.grounded, vel.y);
     this.wasGrounded = this.grounded;
 
     if (hitCount > 0) {
@@ -187,12 +193,11 @@ export class VehicleRig {
       }
     }
 
-    if (clampedThrottle !== 0) {
-      const torqueScale = this.grounded ? 0.18 : 0.36;
-      this.body.applyTorqueImpulse(
-        { x: 0, y: 0, z: clampedThrottle * this.spec.pitch_torque * torqueScale * dt * mass },
-        true,
-      );
+    const wheelie = computeWheelieTorque(clampedThrottle, vel.x, this.grounded);
+    if (clampedThrottle !== 0 || wheelie !== 0) {
+      const torqueScale = this.grounded ? 0.18 : 0.36 * AIR_PITCH_RESPONSE_MULT;
+      const netTorque = clampedThrottle * this.spec.pitch_torque * torqueScale + wheelie * this.spec.pitch_torque;
+      this.body.applyTorqueImpulse({ x: 0, y: 0, z: netTorque * dt * mass }, true);
     }
 
     const angVel = this.body.angvel();

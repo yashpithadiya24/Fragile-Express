@@ -98,9 +98,16 @@ export class GarageModal {
     if (this.disposed) return;
     this.inspectedId = this.store.getSelectedVehicleId();
     this.errorMsg = '';
+    this.store.syncStageUnlocks(this.saveManager.getHighestCompletedStageNumber());
     this.overlay.hidden = false;
     this.render();
     this.turntable.mount(this.inspectedId, this.store.getPaint(this.inspectedId));
+  }
+
+  refresh(): void {
+    if (this.disposed) return;
+    this.store.syncStageUnlocks(this.saveManager.getHighestCompletedStageNumber());
+    if (!this.overlay.hidden) this.render();
   }
 
   close(): void {
@@ -129,9 +136,11 @@ export class GarageModal {
 
   private render(): void {
     const highestStage = this.saveManager.getHighestCompletedStageNumber();
+    this.store.syncStageUnlocks(highestStage);
     const coins = this.saveManager.getData().coins;
     const spec = getVehicleSpec(this.inspectedId);
-    const unlocked = this.store.isUnlocked(this.inspectedId, highestStage);
+    const access = this.store.getAccessState(this.inspectedId, highestStage);
+    const unlocked = access === 'owned';
     const selected = this.store.getSelectedVehicleId() === this.inspectedId;
     const tier = this.store.getStabilizerTier(this.inspectedId);
     const activePaint = this.store.getPaint(this.inspectedId) ?? spec.primaryColor;
@@ -151,10 +160,10 @@ export class GarageModal {
     }).join('');
 
     this.rosterEl.innerHTML = VEHICLE_CATALOG.map((v) => {
-      const vUnlocked = this.store.isUnlocked(v.id, highestStage);
-      const cls = ['garage-chip', v.id === this.inspectedId ? 'active' : '', !vUnlocked ? 'locked' : '']
+      const vState = this.store.getAccessState(v.id, highestStage);
+      const cls = ['garage-chip', v.id === this.inspectedId ? 'active' : '', vState === 'stage_locked' ? 'locked' : '']
         .filter(Boolean).join(' ');
-      const tag = vUnlocked ? '✓' : `🔒S${v.unlockStage}`;
+      const tag = vState === 'owned' ? '✓' : vState === 'purchasable' ? `🔓 ${v.coinCost}c` : `🔒 S${v.unlockStage}`;
       return `<button type="button" class="${cls}" data-vehicle="${v.id}">${v.name} <span>${tag}</span></button>`;
     }).join('');
 
@@ -164,10 +173,12 @@ export class GarageModal {
       : `Stabilizer T${tier}→T${tier + 1} (${nextCost}c)`;
     this.stabilizerBtn.disabled = !unlocked || nextCost === null;
 
-    this.actionBtn.textContent = unlocked
+    this.actionBtn.textContent = access === 'owned'
       ? (selected ? 'Equipped ✓' : 'Equip Vehicle')
-      : (spec.coinCost > 0 ? `Unlock (${spec.coinCost}c)` : `Unlock (S${spec.unlockStage})`);
-    this.actionBtn.disabled = unlocked && selected;
+      : access === 'purchasable'
+        ? `Unlock (${spec.coinCost}c)`
+        : `Locked (Clear S${spec.unlockStage})`;
+    this.actionBtn.disabled = access === 'owned' ? selected : access === 'stage_locked' || coins < spec.coinCost;
     this.errorEl.hidden = !this.errorMsg;
     this.errorEl.textContent = this.errorMsg;
   }

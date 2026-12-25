@@ -21,6 +21,7 @@ const MAX_PARTICLES = 80;
 const GRAVITY_Y = -18;
 const SHARD_COLORS = ['#F8FAFC', '#FACC15', '#F43F5E'];
 const SPARK_COLORS = ['#F59E0B', '#FEF3C7', '#FFFFFF'];
+const DUST_COLORS = ['#E7D5B8', '#F5EFE6', '#D6B88D'];
 const CONFETTI_COLORS = ['#FACC15', '#22D3EE', '#F43F5E', '#4ADE80', '#A855F7'];
 
 /**
@@ -70,7 +71,12 @@ export class VFXManager {
       bus.on('TRAP_TRIGGERED', ({ trapType, worldPos }) => {
         if (trapType === 'spring') {
           this.spawnBurst(worldPos, 12, SPARK_COLORS, 8.5, 0.5, 0.8);
+        } else if (trapType === 'bridge' || trapType === 'fake_finish') {
+          this.spawnDustPuff(worldPos.x, worldPos.y, worldPos.z, -1);
         }
+      }),
+      bus.on('VEHICLE_LANDED', ({ intensity, worldPos }) => {
+        if (worldPos) this.spawnLandingBurst(worldPos.x, worldPos.y, worldPos.z, intensity);
       }),
       bus.on('RUN_WIN', () => {
         this.spawnBurst(
@@ -123,6 +129,24 @@ export class VFXManager {
     }
   }
 
+  spawnDustPuff(x: number, y: number, z: number, dirX = -1): void {
+    if (this.disposed) return;
+    const kickDir = dirX >= 0 ? 1 : -1;
+    for (let i = 0; i < 4; i += 1) {
+      const idx = this.allocParticle(x - kickDir * (0.2 + i * 0.12), y + 0.15, z + ((i % 3) - 1) * 0.16,
+        kickDir * (2.2 + i * 0.65), 1.4 + (i % 3) * 0.55, ((i % 2) - 0.5) * 0.8, 0.38, 0.55, DUST_COLORS[i % DUST_COLORS.length]);
+      this.mesh.setMatrixAt(idx, this.dummy.matrix);
+    }
+    this.flushInstances();
+  }
+
+  spawnLandingBurst(x: number, y: number, z: number, intensity = 6): void {
+    if (this.disposed) return;
+    const safe = Number.isFinite(intensity) ? Math.max(0, intensity) : 6;
+    const count = Math.max(6, Math.min(10, Math.round(6 + Math.max(0, safe - 2) * 0.4)));
+    this.spawnBurst({ x, y, z }, count, DUST_COLORS, Math.min(8.5, 3.6 + safe * 0.35), 0.48, 0.72);
+  }
+
   clear(): void {
     for (let i = 0; i < MAX_PARTICLES; i += 1) {
       this.particles[i].active = false;
@@ -152,38 +176,38 @@ export class VFXManager {
     if (this.disposed) return;
 
     for (let i = 0; i < count; i += 1) {
-      const idx = this.cursor;
-      this.cursor = (this.cursor + 1) % MAX_PARTICLES;
-      const p = this.particles[idx];
-
-      const angle = (i / count) * Math.PI * 2 + (idx % 5) * 0.21;
-      const spread = 0.45 + ((idx * 7) % 10) * 0.08;
-      p.active = true;
-      p.x = origin.x;
-      p.y = origin.y + 0.3;
-      p.z = origin.z + (((idx % 3) - 1) * 0.18);
-      p.vx = Math.cos(angle) * speed * spread;
-      p.vy = (0.55 + ((idx * 3) % 7) * 0.12) * speed;
-      p.vz = Math.sin(angle) * speed * 0.35;
-      p.rx = angle;
-      p.ry = angle * 0.5;
-      p.spin = (idx % 2 === 0 ? 1 : -1) * 8;
-      p.life = life;
-      p.maxLife = life;
-      p.size = size;
-
-      this.tempColor.set(palette[idx % palette.length]);
-      this.mesh.setColorAt(idx, this.tempColor);
-      this.dummy.position.set(p.x, p.y, p.z);
-      this.dummy.scale.set(size, size, size);
-      this.dummy.updateMatrix();
-      this.mesh.setMatrixAt(idx, this.dummy.matrix);
+      const angle = (i / count) * Math.PI * 2 + ((this.cursor % 5) * 0.21);
+      const spread = 0.45 + (((this.cursor * 7) % 10) * 0.08);
+      this.allocParticle(
+        origin.x, origin.y + 0.3, origin.z + (((this.cursor % 3) - 1) * 0.18),
+        Math.cos(angle) * speed * spread, (0.55 + (((this.cursor * 3) % 7) * 0.12)) * speed,
+        Math.sin(angle) * speed * 0.35, life, size, palette[this.cursor % palette.length],
+      );
     }
+    this.flushInstances();
+  }
 
+  private allocParticle(
+    x: number, y: number, z: number, vx: number, vy: number, vz: number, life: number, size: number, color: string,
+  ): number {
+    const idx = this.cursor;
+    this.cursor = (this.cursor + 1) % MAX_PARTICLES;
+    const p = this.particles[idx];
+    p.active = true; p.x = x; p.y = y; p.z = z; p.vx = vx; p.vy = vy; p.vz = vz;
+    p.rx = idx * 0.4; p.ry = idx * 0.2; p.spin = (idx % 2 === 0 ? 1 : -1) * 8;
+    p.life = life; p.maxLife = life; p.size = size;
+    this.tempColor.set(color);
+    this.mesh.setColorAt(idx, this.tempColor);
+    this.dummy.position.set(x, y, z);
+    this.dummy.scale.set(size, size, size);
+    this.dummy.updateMatrix();
+    this.mesh.setMatrixAt(idx, this.dummy.matrix);
+    return idx;
+  }
+
+  private flushInstances(): void {
     this.mesh.instanceMatrix.needsUpdate = true;
-    if (this.mesh.instanceColor) {
-      this.mesh.instanceColor.needsUpdate = true;
-    }
+    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
   }
 
   private hideInstance(index: number): void {
