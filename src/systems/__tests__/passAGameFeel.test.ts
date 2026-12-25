@@ -1,11 +1,18 @@
 import * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EventBus } from '../../core/EventBus';
+import { computeStarRating } from '../../core/GameState';
 import { Phase5RuntimeBridge } from '../../core/Phase5RuntimeBridge';
 import { SaveManager, type StorageLike } from '../../core/SaveManager';
 import { getVehicleSpec, PHYSICS_CONSTANTS } from '../../data/gameConfig';
 import { CargoStack } from '../../physics/CargoStack';
-import { computeLandingImpact, computeWheelieTorque, WHEELIE_LAUNCH_TORQUE } from '../../physics/DrivingFeelConfig';
+import {
+  computeLandingImpact,
+  computeLandingShockFactor,
+  computeWheelieTorque,
+  rampControlInput,
+  WHEELIE_LAUNCH_TORQUE,
+} from '../../physics/DrivingFeelConfig';
 import { PhysicsWorld } from '../../physics/PhysicsWorld';
 import { VehicleRig } from '../../physics/VehicleRig';
 import { ComicPopupOverlay } from '../../ui/ComicPopupOverlay';
@@ -112,6 +119,60 @@ describe('DrivingFeelConfig & VehicleRig', () => {
     expect(Math.abs(rig.getPitch())).toBeLessThan(1.0);
     rig.dispose();
     physics.dispose();
+  });
+
+  it('ramps throttle/brake smoothly, cushions level landings, grants 0.22s grace, and enforces 3-star cargo rules', () => {
+    const r1 = rampControlInput(0, 1, 0.05);
+    expect(r1).toBeGreaterThan(0);
+    expect(r1).toBeLessThan(1);
+    const r2 = rampControlInput(1, -1, 0.05);
+    expect(r2).toBeLessThan(1);
+    expect(r2).toBeGreaterThan(-1);
+
+    expect(computeLandingShockFactor(0.1)).toBeCloseTo(0.38, 4);
+    expect(computeLandingShockFactor(0.6)).toBeGreaterThanOrEqual(1.0);
+
+    const bus = new EventBus();
+    const spec = getVehicleSpec('tea_moped')!;
+    const dt = PHYSICS_CONSTANTS.fixed_dt;
+
+    // Brief ~0.10s spike past tiltLimit survives via 0.22s wobble-save grace when recovered
+    const graceCargo = new CargoStack(bus, spec);
+    for (let i = 0; i < 60 && graceCargo.getDangerRatio() < 1.0; i += 1) {
+      graceCargo.step(dt, { accelX: -17, chassisSlope: 0.35, landingImpact: 0, worldPos: { x: 4, y: 1, z: 0 } });
+    }
+    expect(graceCargo.getDangerRatio()).toBe(1);
+    for (let i = 0; i < 10; i += 1) {
+      graceCargo.step(dt, { accelX: -10, chassisSlope: 0.22, landingImpact: 0, worldPos: { x: 5, y: 1, z: 0 } });
+    }
+    expect(graceCargo.getRemaining()).toBe(3);
+    for (let i = 0; i < 60; i += 1) {
+      graceCargo.step(dt, { accelX: 0, chassisSlope: 0, landingImpact: 0, worldPos: { x: 6, y: 1, z: 0 } });
+    }
+    expect(graceCargo.getRemaining()).toBe(3);
+
+    // Holding past tiltLimit >= 0.25s shatters
+    const failCargo = new CargoStack(bus, spec);
+    for (let i = 0; i < 90 && failCargo.getRemaining() === 3; i += 1) {
+      failCargo.step(dt, { accelX: -20, chassisSlope: 0.42, landingImpact: 0, worldPos: { x: 5, y: 1, z: 0 } });
+    }
+    expect(failCargo.getRemaining()).toBe(2);
+
+    // Level ramp landing (0.1 rad) survives 12 m/s better than steep nose-dive (0.6 rad)
+    const levelCargo = new CargoStack(bus, spec);
+    const diveCargo = new CargoStack(bus, spec);
+    levelCargo.step(dt, { accelX: 0, chassisSlope: 0.1, landingImpact: 12, worldPos: { x: 8, y: 1, z: 0 } });
+    diveCargo.step(dt, { accelX: 0, chassisSlope: 0.6, landingImpact: 12, worldPos: { x: 8, y: 1, z: 0 } });
+    expect(levelCargo.getRemaining()).toBe(3);
+    expect(diveCargo.getRemaining()).toBe(2);
+
+    // Star-rating audit: losing cargo prevents 3-star completion even under par time
+    expect(computeStarRating(2, 3, 5, 12)).toBe(1);
+    expect(computeStarRating(3, 3, 12, 12)).toBe(3);
+    expect(computeStarRating(3, 3, 12.1, 12)).toBe(2);
+    const save = new SaveManager(createMemoryStorage());
+    expect(save.recordStageWin('w1-s1', 1, computeStarRating(2, 3, 5, 12), 5, 2).coinsEarned).toBe(100);
+    expect(save.recordStageWin('w1-s2', 2, computeStarRating(3, 3, 10, 12), 10, 3).coinsEarned).toBe(175);
   });
 });
 

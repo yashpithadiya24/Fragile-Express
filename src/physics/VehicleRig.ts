@@ -4,6 +4,7 @@ import {
   AIR_PITCH_RESPONSE_MULT,
   computeLandingImpact,
   computeWheelieTorque,
+  rampControlInput,
   SUSPENSION_BOUNCE_TUNE,
 } from './DrivingFeelConfig';
 import type { PhysicsWorld } from './PhysicsWorld';
@@ -45,6 +46,7 @@ export class VehicleRig {
   private grounded = false;
   private wheelSpin = 0;
   private groundY = 0;
+  private smoothedDrive = 0;
   private disposed = false;
 
   constructor(physics: PhysicsWorld, x = 0, y = 0.9, vehicleId = 'tea_moped') {
@@ -120,7 +122,9 @@ export class VehicleRig {
       return;
     }
 
-    const clampedThrottle = Math.max(-1, Math.min(1, throttle));
+    const rawThrottle = Number.isFinite(throttle) ? Math.max(-1, Math.min(1, throttle)) : 0;
+    this.smoothedDrive = rampControlInput(this.smoothedDrive, rawThrottle, dt);
+    const drive = this.smoothedDrive;
     const pos = this.body.translation();
     const vel = this.body.linvel();
     const pitch = this.getPitch();
@@ -175,12 +179,12 @@ export class VehicleRig {
       this.wheelSpin += (vTan * dt) / WHEEL_RADIUS;
 
       const canAccelerate =
-        (clampedThrottle > 0 && vTan < this.spec.max_speed) ||
-        (clampedThrottle < 0 && vTan > -this.spec.max_speed * 0.55);
+        (drive > 0 && vTan < this.spec.max_speed) ||
+        (drive < 0 && vTan > -this.spec.max_speed * 0.55);
       const driveImp =
-        clampedThrottle !== 0
+        Math.abs(drive) > 0.01
           ? canAccelerate
-            ? clampedThrottle * this.spec.accel * dt * mass
+            ? drive * this.spec.accel * dt * mass
             : 0
           : -vTan * 2.5 * dt * mass;
       if (driveImp !== 0) {
@@ -193,10 +197,11 @@ export class VehicleRig {
       }
     }
 
-    const wheelie = computeWheelieTorque(clampedThrottle, vel.x, this.grounded);
-    if (clampedThrottle !== 0 || wheelie !== 0) {
+    const pitchInput = this.grounded ? drive : rawThrottle;
+    const wheelie = computeWheelieTorque(drive, vel.x, this.grounded);
+    if (pitchInput !== 0 || wheelie !== 0) {
       const torqueScale = this.grounded ? 0.18 : 0.36 * AIR_PITCH_RESPONSE_MULT;
-      const netTorque = clampedThrottle * this.spec.pitch_torque * torqueScale + wheelie * this.spec.pitch_torque;
+      const netTorque = pitchInput * this.spec.pitch_torque * torqueScale + wheelie * this.spec.pitch_torque;
       this.body.applyTorqueImpulse({ x: 0, y: 0, z: netTorque * dt * mass }, true);
     }
 
@@ -224,6 +229,7 @@ export class VehicleRig {
     this.grounded = false;
     this.wheelSpin = 0;
     this.groundY = y - 0.7;
+    this.smoothedDrive = 0;
   }
 
   dispose(): void {

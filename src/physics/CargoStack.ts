@@ -1,5 +1,10 @@
 import type { EventBus, Vec3 } from '../core/EventBus';
 import { PHYSICS_CONSTANTS, type VehicleSpec } from '../data/gameConfig';
+import {
+  CARGO_OVERLOAD_GRACE_S,
+  computeLandingShockFactor,
+  MAX_CARGO_ACCEL_TORQUE_CLAMP,
+} from './DrivingFeelConfig';
 
 export interface CargoStepInput {
   accelX: number;
@@ -9,7 +14,7 @@ export interface CargoStepInput {
   worldPos: Vec3;
 }
 
-const INERTIA_GAIN = 0.65;
+const INERTIA_GAIN = 0.65 * 0.78;
 const GRAVITY_GAIN = 22.0;
 const SPRING_STIFFNESS = 28.0;
 const SPRING_DAMPING = 4.2;
@@ -37,6 +42,7 @@ export class CargoStack {
 
   private remaining: number;
   private invulnTimer = 0;
+  private overloadTimer = 0;
   private peakDangerRatio = 0;
   private closeCallCooldown = 0;
 
@@ -76,6 +82,7 @@ export class CargoStack {
   reset(): void {
     this.remaining = this.total;
     this.invulnTimer = 0;
+    this.overloadTimer = 0;
     this.peakDangerRatio = 0;
     this.closeCallCooldown = 0;
     this.angles.fill(0);
@@ -107,6 +114,7 @@ export class CargoStack {
     }
 
     const windTorque = input.windTorque ?? 0;
+    const shockFactor = computeLandingShockFactor(input.chassisSlope);
     const activeCount = this.remaining;
 
     for (let i = 0; i < activeCount; i += 1) {
@@ -116,11 +124,16 @@ export class CargoStack {
 
       const impulseShock =
         input.landingImpact > 0
-          ? input.landingImpact * LANDING_SHOCK_GAIN * (i % 2 === 0 ? 1 : -0.8)
+          ? input.landingImpact * LANDING_SHOCK_GAIN * shockFactor * (i % 2 === 0 ? 1 : -0.8)
           : 0;
+      const rawAccelTorque = -input.accelX * INERTIA_GAIN * heightScale;
+      const accelTorque = Math.max(
+        -MAX_CARGO_ACCEL_TORQUE_CLAMP,
+        Math.min(MAX_CARGO_ACCEL_TORQUE_CLAMP, rawAccelTorque),
+      );
 
       const externalTorque =
-        -input.accelX * INERTIA_GAIN * heightScale +
+        accelTorque +
         input.chassisSlope * GRAVITY_GAIN * heightScale +
         windTorque +
         impulseShock;
@@ -151,13 +164,22 @@ export class CargoStack {
       this.peakDangerRatio = dangerRatio;
     }
 
-    const impactHit = input.landingImpact > IMPACT_THRESHOLD;
-    const tiltHit = Math.abs(topAngle) > this.spec.cargo_tilt_limit_rad;
+    const absTop = Math.abs(topAngle);
+    const tiltLimit = this.spec.cargo_tilt_limit_rad;
+    if (absTop > tiltLimit) {
+      this.overloadTimer += dt;
+    } else {
+      this.overloadTimer = Math.max(0, this.overloadTimer - dt * 2.2);
+    }
+
+    const impactHit = input.landingImpact * (0.65 + 0.35 * shockFactor) > IMPACT_THRESHOLD;
+    const tiltHit = absTop > tiltLimit * 1.45 || this.overloadTimer >= CARGO_OVERLOAD_GRACE_S;
 
     if (this.invulnTimer <= 0 && (impactHit || tiltHit)) {
       const reason: 'tilt' | 'impact' = impactHit ? 'impact' : 'tilt';
       this.remaining -= 1;
       this.invulnTimer = PHYSICS_CONSTANTS.cargo_invuln_s;
+      this.overloadTimer = 0;
       this.peakDangerRatio = 0;
 
       for (let i = 0; i < this.total; i += 1) {
