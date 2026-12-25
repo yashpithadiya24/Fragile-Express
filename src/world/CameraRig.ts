@@ -32,6 +32,7 @@ export class CameraRig {
   private currentDistance = BASE_DISTANCE;
   private trauma = 0;
   private shakeTime = 0;
+  private shakeScale = 1;
   private readonly lookAtVec = new THREE.Vector3();
   private readonly unsubscribeShake: () => void;
 
@@ -60,6 +61,15 @@ export class CameraRig {
 
   get currentTrauma(): number {
     return this.trauma;
+  }
+
+  setShakeScale(scale: number): void {
+    if (Number.isNaN(scale)) return;
+    this.shakeScale = Math.max(0, Math.min(1, scale));
+  }
+
+  getShakeScale(): number {
+    return this.shakeScale;
   }
 
   onResize(width: number, height: number): void {
@@ -126,7 +136,7 @@ export class CameraRig {
       }
     }
 
-    const shakeMag = this.trauma * this.trauma * 0.65;
+    const shakeMag = this.trauma * this.trauma * 0.65 * this.shakeScale;
     const shakeX = shakeMag * Math.sin(this.shakeTime * 1.3);
     const shakeY = shakeMag * Math.cos(this.shakeTime * 1.7);
 

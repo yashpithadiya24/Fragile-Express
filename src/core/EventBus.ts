@@ -1,5 +1,6 @@
 import type { VehicleId } from '../data/vehicleCatalog';
 import type { StageDefinition } from '../data/world1Stages';
+import type { GameSettingsSnapshot } from '../systems/SettingsStore';
 
 export type GamePhase = 'BOOT' | 'READY' | 'PLAY' | 'WIN' | 'FAIL' | 'GARAGE';
 
@@ -63,6 +64,8 @@ export interface EventMap {
   HITSTOP_REQUEST: { durationMs: number };
   AUDIO_MUTE_TOGGLED: { muted: boolean };
   GHOST_UPDATE: { progress: number; mode: 'pb' | 'par' | 'none'; active: boolean };
+  SETTINGS_CHANGED: { settings: GameSettingsSnapshot; changedKey: keyof GameSettingsSnapshot | 'all' };
+  SETTINGS_MODAL_TOGGLED: { open: boolean };
 }
 
 export type EventHandler<K extends keyof EventMap> = (payload: EventMap[K]) => void;
