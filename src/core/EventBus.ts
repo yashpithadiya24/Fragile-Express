@@ -66,6 +66,7 @@ export interface EventMap {
   GHOST_UPDATE: { progress: number; mode: 'pb' | 'par' | 'none'; active: boolean };
   SETTINGS_CHANGED: { settings: GameSettingsSnapshot; changedKey: keyof GameSettingsSnapshot | 'all' };
   SETTINGS_MODAL_TOGGLED: { open: boolean };
+  TRACK_CREATOR_TOGGLED: { open: boolean };
 }
 
 export type EventHandler<K extends keyof EventMap> = (payload: EventMap[K]) => void;
