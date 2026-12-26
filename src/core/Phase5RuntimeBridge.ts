@@ -7,6 +7,7 @@ import { SettingsStore, type GameSettings } from '../systems/SettingsStore';
 import { TrackCreatorModel } from '../systems/TrackCreatorModel';
 import { ComicPopupOverlay } from '../ui/ComicPopupOverlay';
 import { SettingsModal } from '../ui/SettingsModal';
+import { ToyCraftHudSkin } from '../ui/ToyCraftHudSkin';
 import { TrackCreatorModal } from '../ui/TrackCreatorModal';
 import type { GhostSkin } from '../world/GhostVisual';
 import { HighContrastTellManager } from '../world/HighContrastTellManager';
@@ -53,6 +54,7 @@ export class Phase5RuntimeBridge {
   private readonly trackCreatorModel = new TrackCreatorModel(true);
   private readonly perfGuard: PerfGuard;
   private readonly comicPopup: ComicPopupOverlay;
+  private readonly toyCraftHudSkin: ToyCraftHudSkin;
   private readonly worldVisualEnhancer: WorldVisualEnhancer | null = null;
   private readonly settingsModal: SettingsModal | null = null;
   private readonly trackCreatorModal: TrackCreatorModal | null = null;
@@ -68,12 +70,14 @@ export class Phase5RuntimeBridge {
       onDprChange: (dpr) => this.deps.sceneManager?.setPixelRatio(dpr),
     });
     this.comicPopup = new ComicPopupOverlay(deps.mountParent);
+    this.toyCraftHudSkin = new ToyCraftHudSkin(deps.mountParent);
     if (deps.sceneManager) {
       this.worldVisualEnhancer = new WorldVisualEnhancer(deps.sceneManager.scene);
     }
 
     const hasDom = Boolean(deps.mountParent) || typeof document !== 'undefined';
     if (hasDom) {
+      this.toyCraftHudSkin.apply();
       this.settingsModal = new SettingsModal(this.settingsStore, deps.bus, deps.mountParent);
       this.trackCreatorModal = new TrackCreatorModal(
         this.trackCreatorModel,
@@ -200,6 +204,7 @@ export class Phase5RuntimeBridge {
     this.disposed = true;
     while (this.unsubs.length > 0) this.unsubs.pop()?.();
     this.comicPopup.dispose();
+    this.toyCraftHudSkin.dispose();
     this.settingsModal?.dispose();
     this.trackCreatorModal?.dispose();
     this.worldVisualEnhancer?.dispose();

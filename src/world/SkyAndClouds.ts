@@ -53,7 +53,13 @@ export class SkyAndClouds {
     this.group.add(this.domeMesh);
 
     this.cloudGeo = new THREE.IcosahedronGeometry(1, 0);
-    this.cloudMat = new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true, fog: false });
+    this.cloudMat = new THREE.MeshLambertMaterial({
+      color: 0xffffff,
+      emissive: 0xdbeafe,
+      emissiveIntensity: 0.28,
+      flatShading: true,
+      fog: false,
+    });
     this.cloudMesh = new THREE.InstancedMesh(this.cloudGeo, this.cloudMat, TOTAL_PUFFS);
     this.cloudMesh.frustumCulled = false;
 
