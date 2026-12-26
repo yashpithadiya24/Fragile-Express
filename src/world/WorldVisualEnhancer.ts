@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { BridgeTrapSpec, StageDefinition } from '../data/world1Stages';
+import type { BridgeTrapSpec, SpringTrapSpec, StageDefinition } from '../data/world1Stages';
 import { buildBiomeScenery, disposeGroup } from './BiomeScenery';
 import { SkyAndClouds } from './SkyAndClouds';
 
@@ -65,6 +65,7 @@ export class WorldVisualEnhancer {
     this.stageGroup.add(buildBiomeScenery(biome, stage.startX, stage.finishX, waterY));
     this.addRoadCurbs(stage, biome);
     this.addBridgeDressing(stage.bridges);
+    this.addSpringHazardTrim(stage.springs);
     this.addWaterFoam(stage, biome, waterY);
   }
 
@@ -199,6 +200,29 @@ export class WorldVisualEnhancer {
     postMesh.instanceMatrix.needsUpdate = true;
     ropeMesh.instanceMatrix.needsUpdate = true;
     this.stageGroup.add(postMesh, ropeMesh);
+  }
+
+  private addSpringHazardTrim(springs: readonly SpringTrapSpec[]): void {
+    if (springs.length === 0) return;
+    // 6 alternating yellow/black caution-stripe trim blocks per spring in 1 InstancedMesh draw call
+    const trimMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.68, 0.05, 0.16), new THREE.MeshBasicMaterial({ color: 0xffffff }), springs.length * 6);
+    const col = new THREE.Color();
+    const xOffsets = [-0.66, 0, 0.66];
+    let idx = 0;
+    for (const s of springs) {
+      for (const side of [-1, 1]) {
+        for (let k = 0; k < 3; k += 1) {
+          this.dummy.position.set(s.x + xOffsets[k], s.y + 0.025, side * 1.24);
+          this.dummy.rotation.set(0, 0, 0); this.dummy.scale.set(1, 1, 1); this.dummy.updateMatrix();
+          trimMesh.setMatrixAt(idx, this.dummy.matrix);
+          trimMesh.setColorAt(idx, col.setHex((k + (side > 0 ? 1 : 0)) % 2 === 0 ? 0xfacc15 : 0x111827));
+          idx += 1;
+        }
+      }
+    }
+    trimMesh.instanceMatrix.needsUpdate = true;
+    if (trimMesh.instanceColor) trimMesh.instanceColor.needsUpdate = true;
+    this.stageGroup.add(trimMesh);
   }
 
   private addWaterFoam(stage: StageDefinition, biome: string, waterY: number): void {
