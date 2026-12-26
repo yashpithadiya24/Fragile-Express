@@ -11,11 +11,11 @@ export const SKY_BIOME_PALETTES: Record<string, SkyBiomePalette> = {
   volcano:      { zenith: 0x7c2d12, mid: 0xea580c, horizon: 0xfde047, cloudTint: 0xfed7aa },
 };
 
-const DOME_RADIUS = 260;
+export const SKY_DOME_RADIUS = 140;
 const CLOUD_GROUPS = 18;
 const PUFFS_PER_CLOUD = 3;
 const TOTAL_PUFFS = CLOUD_GROUPS * PUFFS_PER_CLOUD;
-const CLOUD_SPAN_X = 400;
+const CLOUD_SPAN_X = 360;
 
 /** Vertex-colored gradient Sky Dome paired with a 1-draw-call instanced low-poly cloud layer. */
 export class SkyAndClouds {
@@ -44,7 +44,7 @@ export class SkyAndClouds {
   private disposed = false;
 
   constructor(initialBiome = 'canyon') {
-    this.domeGeo = new THREE.SphereGeometry(DOME_RADIUS, 20, 12);
+    this.domeGeo = new THREE.SphereGeometry(SKY_DOME_RADIUS, 20, 12);
     const posAttr = this.domeGeo.getAttribute('position');
     this.domeGeo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(posAttr.count * 3), 3));
     this.domeMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, depthWrite: false, fog: false });
@@ -59,16 +59,16 @@ export class SkyAndClouds {
 
     for (let c = 0; c < CLOUD_GROUPS; c += 1) {
       const baseX = (c / CLOUD_GROUPS) * CLOUD_SPAN_X;
-      const baseY = 19 + (c % 5) * 4.8;
-      const baseZ = -36 - (c % 4) * 14;
+      const baseY = 9.0 + (c % 5) * 1.45;
+      const baseZ = -26 - (c % 4) * 7;
       const speed = 1.4 + (c % 3) * 0.55;
-      const mainScale = 2.6 + (c % 3) * 0.9;
+      const mainScale = 1.7 + (c % 3) * 0.55;
       for (let p = 0; p < PUFFS_PER_CLOUD; p += 1) {
         const idx = c * PUFFS_PER_CLOUD + p;
-        const spread = p === 0 ? 0 : p === 1 ? -1.1 : 1.1;
+        const spread = p === 0 ? 0 : p === 1 ? -1.05 : 1.05;
         const scaleMult = p === 0 ? 1.0 : 0.72;
         this.puffOffsetX[idx] = baseX + spread * mainScale * 0.85;
-        this.puffY[idx] = baseY + (p === 0 ? 0.5 : -0.2);
+        this.puffY[idx] = baseY + (p === 0 ? 0.35 : -0.15);
         this.puffZ[idx] = baseZ + (p - 1) * 0.6;
         this.puffScaleX[idx] = mainScale * scaleMult * 1.45;
         this.puffScaleY[idx] = mainScale * scaleMult * 0.72;
@@ -93,9 +93,9 @@ export class SkyAndClouds {
     const pos = this.domeGeo.getAttribute('position');
     const col = this.domeGeo.getAttribute('color') as THREE.BufferAttribute;
     for (let i = 0; i < pos.count; i += 1) {
-      const ny = Math.max(0, Math.min(1, pos.getY(i) / DOME_RADIUS));
-      if (ny < 0.35) this.tmpVert.lerpColors(this.tmpHorizon, this.tmpMid, ny / 0.35);
-      else this.tmpVert.lerpColors(this.tmpMid, this.tmpZenith, (ny - 0.35) / 0.65);
+      const ny = Math.max(0, Math.min(1, (pos.getY(i) + 4) / (SKY_DOME_RADIUS * 0.62)));
+      if (ny < 0.25) this.tmpVert.lerpColors(this.tmpHorizon, this.tmpMid, ny / 0.25);
+      else this.tmpVert.lerpColors(this.tmpMid, this.tmpZenith, (ny - 0.25) / 0.75);
       col.setXYZ(i, this.tmpVert.r, this.tmpVert.g, this.tmpVert.b);
     }
     col.needsUpdate = true;

@@ -3,7 +3,7 @@ import type { EventBus } from '../core/EventBus';
 
 const FOV_DEG = 38;
 const NEAR_PLANE = 0.5;
-const FAR_PLANE = 220;
+const FAR_PLANE = 320;
 const BASE_DISTANCE = 16;
 const PORTRAIT_DISTANCE_MULT = 1.35;
 const AIR_OR_SPEED_ZOOM = 1.15;

@@ -55,23 +55,35 @@ function buildCanyon(group: THREE.Group, minX: number, span: number): void {
 
   const cactusCount = Math.max(10, Math.ceil(span / 12));
   const cactusMat = new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true });
+  const ledgeAt = (idx: number) => ({
+    x: minX + (idx / cactusCount) * span + hash01(6, idx) * 6,
+    z: idx % 2 === 0 ? -6.5 - hash01(7, idx) * 5 : -14 - hash01(8, idx) * 8,
+    topY: idx % 2 === 0 ? -0.45 : -0.1,
+  });
+
+  addInstancedBatch(group, new THREE.CylinderGeometry(1.1, 1.45, 1, 7), rockMat, cactusCount, (i, d, c) => {
+    const l = ledgeAt(i);
+    const h = l.topY + 6.5;
+    d.position.set(l.x, l.topY - h * 0.5, l.z); d.scale.set(2.2, h, 2.0); d.rotation.y = hash01(13, i) * 3;
+    c.setHex(i % 2 === 0 ? 0xc25e2e : 0xb4532a);
+  });
   addInstancedBatch(group, new THREE.CylinderGeometry(0.18, 0.22, 1, 6), cactusMat, cactusCount * 3, (i, d, c) => {
     const idx = Math.floor(i / 3); const part = i % 3;
-    const cx = minX + (idx / cactusCount) * span + hash01(6, idx) * 6;
-    const cz = idx % 2 === 0 ? -5.5 - hash01(7, idx) * 6 : -14 - hash01(8, idx) * 8;
+    const l = ledgeAt(idx);
     const h = 1.8 + hash01(9, idx) * 1.1;
-    if (part === 0) { d.position.set(cx, 0.1 + h * 0.5, cz); d.scale.set(1, h, 1); }
+    if (part === 0) { d.position.set(l.x, l.topY + h * 0.5 - 0.08, l.z); d.scale.set(1, h, 1); }
     else {
       const side = part === 1 ? -1 : 1;
-      d.position.set(cx + side * 0.34, 0.1 + h * (part === 1 ? 0.55 : 0.68), cz);
-      d.scale.set(0.65, h * 0.42, 0.65); d.rotation.z = side * 0.55;
+      d.position.set(l.x + side * 0.32, l.topY + h * (part === 1 ? 0.58 : 0.72), l.z);
+      d.scale.set(0.65, h * 0.44, 0.65); d.rotation.z = -side * 0.48;
     }
     c.setHex(idx % 2 === 0 ? 0x16a34a : 0x22c55e);
   });
   addInstancedBatch(group, new THREE.DodecahedronGeometry(1, 0), rockMat, cactusCount, (i, d, c) => {
-    const s = 0.55 + hash01(12, i) * 0.9;
-    d.position.set(minX + (i / cactusCount) * span + hash01(10, i) * 7, -0.3 + s * 0.4, -4.2 - hash01(11, i) * 12);
-    d.scale.set(s * 1.3, s * 0.75, s); d.rotation.set(hash01(13, i), hash01(14, i), 0);
+    const l = ledgeAt(i);
+    const s = 0.55 + hash01(12, i) * 0.75;
+    d.position.set(l.x + (i % 2 === 0 ? 0.85 : -0.85), l.topY + s * 0.28, l.z + 0.45);
+    d.scale.set(s * 1.25, s * 0.72, s); d.rotation.set(hash01(13, i), hash01(14, i), 0);
     c.setHex(i % 2 === 0 ? 0xa85532 : 0x9a4d2a);
   });
 }

@@ -1,16 +1,22 @@
 import * as THREE from 'three';
 import { getVehicleSpec, type VehicleId, type VehicleSpec } from '../data/vehicleCatalog';
+import { buildCourierRider, buildSpringCargoMount, buildStyledCargoSegment } from './RiderAndCargoFactory';
 
 export interface VehicleModelRig {
   root: THREE.Group;
+  chassisGroup: THREE.Group;
+  riderGroup: THREE.Group;
   cargoGroup: THREE.Group;
   cargoPieces: THREE.Object3D[];
   wheels: THREE.Object3D[];
+  setCargoCount: (remaining: number) => void;
+  setBodyColor: (color: THREE.ColorRepresentation) => void;
+  syncPose: (x: number, y: number, pitch: number, wheelSpin?: number) => void;
   dispose: () => void;
 }
 
 function mat(color: number, extra: Partial<THREE.MeshStandardMaterialParameters> = {}): THREE.MeshStandardMaterial {
-  return new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 0.65, metalness: 0.1, ...extra });
+  return new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 0.58, metalness: 0.12, ...extra });
 }
 
 function box(
@@ -18,23 +24,53 @@ function box(
   size: [number, number, number],
   pos: [number, number, number],
   material: THREE.Material,
+  rotZ = 0,
 ): THREE.Mesh {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size), material);
   mesh.position.set(...pos);
+  mesh.rotation.z = rotZ;
   mesh.castShadow = true;
+  mesh.receiveShadow = true;
   parent.add(mesh);
   return mesh;
 }
 
-function makeWheel(radius: number, tireMat: THREE.Material, hubMat: THREE.Material): THREE.Group {
+function makeWheel(radius: number, tireMat: THREE.Material, hubMat: THREE.Material, rimMat: THREE.Material): THREE.Group {
   const wheel = new THREE.Group();
-  const tire = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 0.24, 12), tireMat);
+  const tire = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 0.24, 14), tireMat);
   tire.rotation.x = Math.PI * 0.5;
   tire.castShadow = true;
-  const hub = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.48, radius * 0.48, 0.26, 8), hubMat);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(radius * 0.72, radius * 0.085, 6, 14), rimMat);
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(radius * 0.46, radius * 0.46, 0.26, 10), hubMat);
   hub.rotation.x = Math.PI * 0.5;
-  wheel.add(tire, hub);
+  wheel.add(tire, rim, hub);
+  box(wheel, [radius * 0.85, radius * 0.16, 0.27], [0, 0, 0], rimMat);
   return wheel;
+}
+
+function addLights(
+  body: THREE.Object3D,
+  frontX: number,
+  frontY: number,
+  rearX: number,
+  rearY: number,
+  headMat: THREE.Material,
+  tailMat: THREE.Material,
+): void {
+  const head = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.09, 8), headMat);
+  head.rotation.z = Math.PI * 0.5;
+  head.position.set(frontX, frontY, 0);
+  body.add(head);
+  box(body, [0.08, 0.1, 0.32], [rearX, rearY, 0], tailMat);
+}
+
+interface ChassisLayout {
+  body: THREE.Group;
+  riderPos: [number, number, number];
+  compactCab: boolean;
+  cargoAnchor: [number, number, number];
+  wheelY: number;
+  wheelR: number;
 }
 
 function buildChassis(
@@ -43,107 +79,53 @@ function buildChassis(
   accent: THREE.Material,
   dark: THREE.Material,
   glass: THREE.Material,
-): { body: THREE.Group; cargoAnchor: [number, number, number]; wheelY: number; wheelR: number } {
+  headMat: THREE.Material,
+  tailMat: THREE.Material,
+): ChassisLayout {
   const body = new THREE.Group();
   const len = Math.max(1.4, spec.wheelbase * 0.92);
 
   if (spec.id === 'tea_moped' || spec.id === 'pizza_trike') {
-    box(body, [len * 0.85, 0.24, 0.56], [0, 0, 0], primary);
-    box(body, [0.3, 0.62, 0.46], [len * 0.36, 0.26, 0], primary);
-    box(body, [0.54, 0.14, 0.42], [-0.14, 0.22, 0], dark);
-    box(body, [0.12, 0.34, 0.64], [len * 0.32, 0.62, 0], dark);
-    return { body, cargoAnchor: [-len * 0.32, 0.24, 0], wheelY: -0.22, wheelR: 0.32 };
-  }
-
-  if (spec.id === 'aquarium_pickup' || spec.id === 'piano_flatbed') {
-    box(body, [len, 0.28, 0.96], [0, 0, 0], primary);
-    box(body, [len * 0.34, 0.56, 0.92], [len * 0.28, 0.4, 0], primary);
-    box(body, [0.12, 0.3, 0.82], [len * 0.44, 0.46, 0], glass);
-    box(body, [len * 0.54, 0.1, 0.92], [-len * 0.2, 0.18, 0], accent);
-    return { body, cargoAnchor: [-len * 0.22, 0.25, 0], wheelY: -0.26, wheelR: 0.36 };
+    box(body, [len * 0.84, 0.22, 0.54], [0, -0.02, 0], primary);
+    box(body, [0.3, 0.64, 0.48], [len * 0.35, 0.26, 0], primary, -0.22);
+    box(body, [0.68, 0.24, 0.48], [-len * 0.22, 0.12, 0], primary);
+    box(body, [0.48, 0.12, 0.4], [-0.08, 0.28, 0], dark);
+    box(body, [0.1, 0.38, 0.12], [len * 0.3, 0.62, 0], dark, -0.2);
+    box(body, [0.09, 0.07, 0.66], [len * 0.28, 0.82, 0], dark);
+    box(body, [0.44, 0.12, 0.38], [len * 0.38, -0.04, 0], accent, -0.15);
+    addLights(body, len * 0.48, 0.46, -len * 0.52, 0.18, headMat, tailMat);
+    return { body, riderPos: [-0.06, 0.34, 0], compactCab: false, cargoAnchor: [-len * 0.36, 0.26, 0], wheelY: -0.24, wheelR: 0.32 };
   }
 
   if (spec.id === 'crown_limo') {
-    box(body, [len * 1.05, 0.34, 0.98], [0, 0.04, 0], primary);
-    box(body, [len * 0.62, 0.38, 0.92], [0.1, 0.38, 0], primary);
-    box(body, [len * 0.48, 0.22, 0.94], [0.14, 0.42, 0], glass);
-    box(body, [len * 1.06, 0.08, 1.02], [0, -0.08, 0], accent);
-    return { body, cargoAnchor: [-len * 0.28, 0.24, 0], wheelY: -0.24, wheelR: 0.35 };
+    box(body, [len * 1.04, 0.3, 0.98], [0, 0.02, 0], primary);
+    box(body, [len * 0.56, 0.08, 0.92], [len * 0.1, 0.56, 0], primary);
+    box(body, [len * 0.48, 0.26, 0.84], [len * 0.12, 0.39, 0], glass);
+    box(body, [len * 1.06, 0.08, 1.02], [0, -0.09, 0], accent);
+    addLights(body, len * 0.53, 0.12, -len * 0.53, 0.14, headMat, tailMat);
+    return { body, riderPos: [len * 0.26, 0.2, 0.06], compactCab: true, cargoAnchor: [-len * 0.28, 0.18, 0], wheelY: -0.25, wheelR: 0.35 };
   }
 
-  // Vans & buses: fireworks_van, skyscraper_van, bouncy_bus
-  box(body, [len, 0.32, 0.98], [0, 0, 0], primary);
-  box(body, [len * 0.38, 0.68, 0.94], [len * 0.26, 0.46, 0], primary);
-  box(body, [0.14, 0.34, 0.84], [len * 0.44, 0.54, 0], glass);
-  box(body, [len * 0.56, 0.1, 0.94], [-len * 0.2, 0.2, 0], accent);
-  return { body, cargoAnchor: [-len * 0.2, 0.28, 0], wheelY: -0.26, wheelR: 0.36 };
-}
-
-function buildCargoPiece(
-  id: VehicleId,
-  index: number,
-  primary: THREE.Material,
-  accent: THREE.Material,
-  dark: THREE.Material,
-  glass: THREE.Material,
-): { piece: THREE.Group; stepY: number } {
-  const g = new THREE.Group();
-  if (id === 'tea_moped') {
-    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.15, 0.26, 10), mat(0xf8fafc));
-    cup.position.y = 0.13;
-    const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.21, 0.06, 10), index === 2 ? mat(0xf43f5e) : accent);
-    rim.position.y = 0.24;
-    g.add(cup, rim);
-    return { piece: g, stepY: 0.28 };
-  }
-  if (id === 'fireworks_van') {
-    box(g, [0.68, 0.34, 0.68], [0, 0.17, 0], index % 2 === 0 ? primary : accent);
-    const fuse = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.2, 6), mat(0xfde047));
-    fuse.position.set(0.18, 0.42, 0);
-    g.add(fuse);
-    return { piece: g, stepY: 0.35 };
-  }
-  if (id === 'aquarium_pickup') {
-    box(g, [0.88, 0.28, 0.72], [0, 0.14, 0], glass);
-    if (index === 1) {
-      const fish = new THREE.Mesh(new THREE.OctahedronGeometry(0.14, 0), accent);
-      fish.position.set(0, 0.14, 0);
-      g.add(fish);
-    }
-    return { piece: g, stepY: 0.28 };
-  }
-  if (id === 'pizza_trike') {
-    box(g, [0.62, 0.16, 0.62], [0, 0.08, 0], index % 2 === 0 ? accent : primary);
-    box(g, [0.64, 0.03, 0.64], [0, 0.15, 0], mat(0xef4444));
-    return { piece: g, stepY: 0.18 };
-  }
-  if (id === 'skyscraper_van') {
-    box(g, [0.64, 0.26, 0.64], [0, 0.13, 0], mat(0x64748b));
-    box(g, [0.66, 0.08, 0.52], [0, 0.14, 0], accent);
-    return { piece: g, stepY: 0.27 };
-  }
-  if (id === 'bouncy_bus') {
-    box(g, [0.76, 0.28, 0.76], [0, 0.14, 0], index % 2 === 0 ? primary : accent);
-    if (index === 3) {
-      const spire = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.36, 8), accent);
-      spire.position.y = 0.44;
-      g.add(spire);
-    }
-    return { piece: g, stepY: 0.29 };
-  }
-  if (id === 'piano_flatbed') {
-    box(g, [0.95 - index * 0.14, 0.24, 0.78], [0, 0.12, 0], dark);
-    if (index === 0) box(g, [0.22, 0.08, 0.72], [0.42, 0.14, 0], accent);
-    return { piece: g, stepY: 0.25 };
-  }
-  // crown_limo
-  const tier = new THREE.Mesh(
-    new THREE.OctahedronGeometry(0.28 - index * 0.04, 0),
-    index === 2 ? mat(0x38bdf8) : accent,
-  );
-  tier.position.y = 0.22;
-  g.add(tier);
-  return { piece: g, stepY: 0.34 };
+  // Pickups, flatbeds, vans & buses with open-window cab and rear cargo deck
+  const isTruck = spec.id === 'aquarium_pickup' || spec.id === 'piano_flatbed';
+  const roofY = isTruck ? 0.72 : 0.78;
+  box(body, [len, isTruck ? 0.26 : 0.28, 0.98], [0, 0, 0], primary);
+  box(body, [len * 0.36, 0.26, 0.94], [len * 0.27, 0.25, 0], primary);
+  box(body, [len * 0.36, 0.08, 0.95], [len * 0.25, roofY, 0], primary);
+  box(body, [0.09, roofY - 0.36, 0.9], [len * 0.1, (roofY + 0.36) * 0.5, 0], primary);
+  box(body, [0.1, 0.35, 0.84], [len * 0.43, 0.54, 0], glass, -0.15);
+  box(body, [len * 0.55, 0.09, 0.94], [-len * 0.21, 0.19, 0], accent);
+  box(body, [0.35, 0.12, 1.02], [-len * 0.34, -0.02, 0], dark);
+  box(body, [0.35, 0.12, 1.02], [len * 0.34, -0.02, 0], dark);
+  addLights(body, len * 0.5, 0.12, -len * 0.5, 0.14, headMat, tailMat);
+  return {
+    body,
+    riderPos: [len * 0.26, isTruck ? 0.28 : 0.32, 0.06],
+    compactCab: true,
+    cargoAnchor: [-len * 0.23, isTruck ? 0.23 : 0.24, 0],
+    wheelY: -0.26,
+    wheelR: 0.36,
+  };
 }
 
 /**
@@ -155,21 +137,28 @@ export function createVehicleModel(vehicleId: VehicleId, paintOverride?: number)
   const primary = mat(paintOverride ?? spec.primaryColor);
   const accent = mat(spec.accentColor);
   const dark = mat(0x1e293b);
-  const glass = mat(0xbae6fd, { transparent: true, opacity: 0.6 });
+  const rimMat = mat(0x94a3b8, { metalness: 0.35, roughness: 0.4 });
+  const glass = mat(0xbae6fd, { transparent: true, opacity: 0.48 });
   const tireMat = mat(0x111827);
   const hubMat = mat(0xe2e8f0);
+  const headMat = mat(0xfef08a, { emissive: 0xfde047, emissiveIntensity: 0.65 });
+  const tailMat = mat(0xef4444, { emissive: 0xdc2626, emissiveIntensity: 0.5 });
 
-  const { body, cargoAnchor, wheelY, wheelR } = buildChassis(spec, primary, accent, dark, glass);
+  const { body, riderPos, compactCab, cargoAnchor, wheelY, wheelR } = buildChassis(
+    spec, primary, accent, dark, glass, headMat, tailMat,
+  );
   root.add(body);
+
+  const riderGroup = buildCourierRider(compactCab);
+  riderGroup.position.set(...riderPos);
+  body.add(riderGroup);
 
   const wheels: THREE.Object3D[] = [];
   const halfWb = spec.wheelbase * 0.42;
   const wheelCoords: [number, number][] =
-    spec.id === 'pizza_trike'
-      ? [[-halfWb, -0.26], [-halfWb, 0.26], [halfWb, 0]]
-      : [[-halfWb, 0], [halfWb, 0]];
+    spec.id === 'pizza_trike' ? [[-halfWb, -0.26], [-halfWb, 0.26], [halfWb, 0]] : [[-halfWb, 0], [halfWb, 0]];
   for (const [wx, wz] of wheelCoords) {
-    const wheel = makeWheel(wheelR, tireMat, hubMat);
+    const wheel = makeWheel(wheelR, tireMat, hubMat, rimMat);
     wheel.position.set(wx, wheelY, wz);
     root.add(wheel);
     wheels.push(wheel);
@@ -178,28 +167,47 @@ export function createVehicleModel(vehicleId: VehicleId, paintOverride?: number)
   const cargoGroup = new THREE.Group();
   cargoGroup.position.set(...cargoAnchor);
   root.add(cargoGroup);
+  cargoGroup.add(buildSpringCargoMount());
 
   const cargoPieces: THREE.Object3D[] = [];
-  let cursorY = 0;
+  let cursorY = 0.245;
   for (let i = 0; i < spec.cargoSlots; i += 1) {
-    const { piece, stepY } = buildCargoPiece(spec.id, i, primary, accent, dark, glass);
-    piece.position.y = cursorY;
-    cursorY += stepY;
-    cargoGroup.add(piece);
-    cargoPieces.push(piece);
+    const seg = buildStyledCargoSegment(spec.id, i, spec.cargoSlots);
+    seg.position.y = cursorY;
+    cursorY += (seg.userData.stackHeight as number) || 0.24;
+    cargoGroup.add(seg);
+    cargoPieces.push(seg);
   }
 
   const dispose = (): void => {
+    const geos = new Set<THREE.BufferGeometry>();
     const mats = new Set<THREE.Material>();
     root.traverse((obj) => {
       if (obj instanceof THREE.Mesh) {
-        obj.geometry.dispose();
+        geos.add(obj.geometry);
         const list = Array.isArray(obj.material) ? obj.material : [obj.material];
         for (const m of list) mats.add(m);
       }
     });
+    for (const g of geos) g.dispose();
     for (const m of mats) m.dispose();
   };
 
-  return { root, cargoGroup, cargoPieces, wheels, dispose };
+  return {
+    root,
+    chassisGroup: body,
+    riderGroup,
+    cargoGroup,
+    cargoPieces,
+    wheels,
+    setCargoCount: (n: number) => cargoPieces.forEach((p, i) => { p.visible = i < n; }),
+    setBodyColor: (c: THREE.ColorRepresentation) => { primary.color.set(c); },
+    syncPose: (x: number, y: number, pitch: number, wheelSpin = 0) => {
+      root.position.set(x, y, 0);
+      root.rotation.z = pitch;
+      for (const w of wheels) w.rotation.z = -wheelSpin;
+      riderGroup.rotation.z = THREE.MathUtils.clamp(-pitch * 0.25, -0.2, 0.2);
+    },
+    dispose,
+  };
 }

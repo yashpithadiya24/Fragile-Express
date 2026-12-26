@@ -12,6 +12,15 @@ const CURB_PALETTES: Record<string, [number, number]> = {
   volcano: [0x44403c, 0xf59e0b],
 };
 
+const ROAD_DECK_COLORS: Record<string, number> = {
+  canyon: 0xc88a3b,
+  rooftop: 0x4b5563,
+  construction: 0x4b5563,
+  harbor: 0x64748b,
+  glacier: 0x94a3b8,
+  volcano: 0x334155,
+};
+
 const DASH_BIOMES = new Set(['rooftop', 'harbor', 'construction']);
 const FOAM_COUNT = 24;
 
@@ -52,7 +61,7 @@ export class WorldVisualEnhancer {
     const biome = stage.biome ?? 'canyon';
     const waterY = stage.fallY - 1.0;
     this.skyAndClouds.setBiome(biome);
-    this.hideLegacyMesaBoxes();
+    this.styleTrackMeshes(biome);
     this.stageGroup.add(buildBiomeScenery(biome, stage.startX, stage.finishX, waterY));
     this.addRoadCurbs(stage, biome);
     this.addBridgeDressing(stage.bridges);
@@ -88,18 +97,27 @@ export class WorldVisualEnhancer {
     this.foamMesh = null;
   }
 
-  private hideLegacyMesaBoxes(): void {
+  private styleTrackMeshes(biome: string): void {
     const tmpMat = new THREE.Matrix4();
     const tmpPos = new THREE.Vector3();
     const skyGroup = this.skyAndClouds.getGroup();
+    const deckHex = ROAD_DECK_COLORS[biome] ?? ROAD_DECK_COLORS.canyon;
 
     this.scene.traverse((obj) => {
       if (obj === this.stageGroup || obj === skyGroup || isDescendantOf(obj, this.stageGroup) || isDescendantOf(obj, skyGroup)) return;
       if (obj instanceof THREE.InstancedMesh && obj.geometry instanceof THREE.BoxGeometry && obj.count > 0) {
         obj.getMatrixAt(0, tmpMat);
         if (tmpPos.setFromMatrixPosition(tmpMat).z < -10) obj.visible = false;
-      } else if (obj instanceof THREE.Mesh && !(obj instanceof THREE.InstancedMesh) && obj.geometry instanceof THREE.BoxGeometry && obj.position.z < -4) {
-        obj.visible = false;
+      } else if (obj instanceof THREE.Mesh && !(obj instanceof THREE.InstancedMesh) && obj.geometry instanceof THREE.BoxGeometry) {
+        if (obj.position.z < -4) { obj.visible = false; return; }
+        if (!obj.castShadow && obj.receiveShadow && Math.abs(obj.position.z) < 0.1) {
+          const mat = obj.material as THREE.MeshLambertMaterial;
+          if (mat?.color) {
+            const h = obj.geometry.parameters.height;
+            mat.color.setHex(deckHex);
+            if (h > 1.0) mat.color.multiplyScalar(0.82);
+          }
+        }
       }
     });
   }
